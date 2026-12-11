@@ -25,7 +25,19 @@ Die Seiteneingabe akzeptiert ganze Zahlen von 0 bis zur letzten Seite. Eine frü
 
 Zum Ausprobieren einen Dev-Nutzer wählen, auf einer Buchkarte „Lesefortschritt“ öffnen und die letzte Seite speichern. Beim erneuten Öffnen sollte der gespeicherte Stand bei 100 % liegen. Anschließend lässt sich mit aktivierter Korrekturoption eine frühere Seite speichern.
 
-`npm run build` und `npm run lint` liefen erfolgreich. Die beiden Lint-Warnungen betreffen das bestehende Login-Formular. Der Backend-Testlauf nach der Ergänzung des Lese-Endpunkts ergab **153 bestandene Tests und 88,63 % Gesamt-Coverage**. Die API-Tests prüfen, dass ein neuer Fortschritt bei Seite 0 beginnt und ein vorhandener Fortschritt mit seiner gespeicherten Seitenzahl geladen wird. Ein durchgängiger Browser-Test mit PostgreSQL steht aus.
+`npm run build` und `npm run lint` liefen erfolgreich. Die beiden Lint-Warnungen betreffen das bestehende Login-Formular. Der Backend-Testlauf nach der Ergänzung des Lese-Endpunkts ergab **153 bestandene Tests und 88,63 % Gesamt-Coverage**. Die API-Tests prüfen, dass ein neuer Fortschritt bei Seite 0 beginnt und ein vorhandener Fortschritt mit seiner gespeicherten Seitenzahl geladen wird.
+
+### Browser-Test mit PostgreSQL
+
+Der Ablauf wurde mit Vite, FastAPI und einer separaten PostgreSQL-16-Instanz mit den Testdaten aus `db/init/` geprüft. Als Dev-Nutzer Ben wurde das Taschenbuch „Die Verwandlung“ geöffnet.
+
+| Schritt | Beobachtung |
+|---|---|
+| Lesefortschritt öffnen | Der gespeicherte Stand lag bei Seite 96 von 96 (100 %). |
+| Seite 48 ohne Korrektur speichern | Das Formular verlangte die Korrekturoption. Der gespeicherte Stand blieb bei Seite 96. |
+| Korrektur aktivieren und Seite 48 speichern | Die Oberfläche bestätigte das Speichern und zeigte 50 %. Nach Schließen und erneutem Öffnen des Formulars wurde Seite 48 wieder geladen. |
+| Seite 96 speichern | Die Oberfläche zeigte 100 % und „Buch abgeschlossen!“. |
+| PostgreSQL prüfen | `reading.progress` und `discussion.reader_progress` enthielten beide Seite 96 von 96. |
 
 ## AOP-Analyse
 
