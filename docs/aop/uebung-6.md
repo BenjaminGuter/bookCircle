@@ -31,6 +31,23 @@ Für die Umsetzung bietet sich ein Around-Advice für Laufzeitmessung an. Sowohl
 
 Die Transaktionssteuerung bleibt an die Datenbanksitzung gebunden. Die Event-Verarbeitung bleibt explizit im Ablauf sichtbar, weil das Aktualisieren der Discussion-Projektion eine fachliche Folge des geänderten Lesefortschritts ist. Die Middleware kann unabhängig davon geprüft werden. Ein Testfall sollte eine erfolgreiche Anfrage und ein weiterer eine Fehlerantwort abdecken, damit die Messung in beiden Fällen nachvollziehbar bleibt.
 
-## LLM-Einsatz
+### Umsetzung und Prüfung
 
-Ein LLM hat die Aufgabenstellung mit dem Repository abgeglichen, die vorhandenen Events als Einstieg identifiziert und den ersten Backend-Ablauf samt API-Tests ausgearbeitet. Für die AOP-Analyse hat es bestehende Querschnittsbelange im Code identifiziert und eine HTTP-Middleware für Laufzeitmessung vorgeschlagen. Die Implementierung des Aspekts, seine Überprüfung und die abschließende Reflexion über den LLM-Einsatz stehen noch aus.
+Die [RequestTimingMiddleware](../../backend/app/shared/request_timing.py) umschließt HTTP-Anfragen außer `/health` und `/health/db`. Sie misst die Dauer mit `perf_counter()` und erfasst den HTTP-Status beim Start der Antwort. Im Uvicorn-Log erscheinen Methode, Routentemplate, HTTP-Status und Dauer in Millisekunden. Für unbekannte Pfade steht dort `<unmatched>`. Parameterwerte, Query-Strings, Header und Request-Inhalte werden für dieses Log nicht ausgelesen.
+
+```text
+GET /books status=200 duration_ms=2.31
+PUT /editions/{edition_id}/progress status=401 duration_ms=0.82
+```
+
+Die [Middleware-Tests](../../backend/tests/test_request_timing.py) prüfen eine erfolgreiche Katalogabfrage, einen Fortschritts-Request ohne Dev-Nutzer, einen unbekannten Pfad und die Ausnahme für den Health-Check. Der Backend-Testlauf mit `python -m pytest --cov -q` ergab **151 bestandene Tests und 88,54 % Gesamt-Coverage** bei aktivierter Zweigabdeckung.
+
+## LLM-Einsatz und Reflexion
+
+Ein LLM hat die Übungsanforderungen mit dem Repository abgeglichen. Für die Backend-Weiterentwicklung hat es die vorhandenen Events `ReadingProgressChanged` und `BookFinished` als Einstieg identifiziert. Bei der AOP-Analyse hat es geprüft, welche Anliegen bereits zentral behandelt werden. Dazu gehören die HTTP-Fehlerübersetzung und die Datenbanktransaktion. So ließ sich eine Aufgabe auswählen, die mehrere Endpunkte betrifft und bei der ein gemeinsamer Einstiegspunkt sinnvoll ist. Die Wahl fiel auf die Laufzeitmessung in der HTTP-Schicht.
+
+Das LLM hat den Middleware-Entwurf und die Tests ausgearbeitet. Der erste Entwurf musste sowohl erfolgreiche Antworten als auch Fehlerstatus erfassen. Dafür wird der Status aus der ASGI-Nachricht übernommen, mit der die Antwort beginnt. Für die Messung kommen eine monotone Uhr und nur ein Logeintrag pro Anfrage zum Einsatz. Bei der Überarbeitung wurde außerdem die Ausgabe auf das Routentemplate begrenzt. So lassen sich etwa alle Fortschrittsanfragen einer Route zuordnen, ohne die konkrete Ausgaben-ID oder Query-Parameter in dieses Log zu übernehmen.
+
+Die Unterstützung war hilfreich, um die abstrakten AOP-Begriffe auf den vorhandenen FastAPI-Code zu übertragen und konkrete Testfälle abzuleiten. Dabei blieb die Trennung zwischen technischen und fachlichen Aufgaben wichtig. Der Spoiler-Abgleich hängt fachlich vom Lesefortschritt ab und bleibt ausdrücklich im Event-Ablauf sichtbar. Die Messung kann dagegen zentral registriert und separat getestet werden. Ein praktisches Hindernis war die Testumgebung unter Windows. Der FastAPI-Testclient benötigt lokale Sockets und blieb in der Sandbox beim Start hängen. Der Testlauf außerhalb der Sandbox bestätigte anschließend die erwarteten Ergebnisse.
+
+Für weitere Aspekte bietet es sich an, zuerst den fachlichen oder technischen Zweck zu benennen und die erfassten Aufrufe einzugrenzen. Bei Logging lohnt es sich außerdem, früh festzulegen, welche Daten im Log tatsächlich gebraucht werden. Tests für Erfolgs- und Fehlerpfade zeigen anschließend, ob der Vorschlag im Projekt wie vorgesehen funktioniert. Die gemessene Coverage ergänzt diese Prüfung. Sie sagt noch nichts darüber aus, ob der Messaufwand unter Last akzeptabel ist.

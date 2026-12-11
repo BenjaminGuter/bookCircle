@@ -9,6 +9,7 @@ from app.catalog.api.router import router as catalog_router
 from app.reading_routes import router as reading_router
 from app.shared.database import get_session
 from app.shared.error_handlers import register_error_handlers
+from app.shared.request_timing import RequestTimingMiddleware
 
 app = FastAPI(title="BookCircle")
 register_error_handlers(app)
@@ -22,6 +23,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],  # u. a. X-User-Id (Dev) bzw. später Authorization
 )
+app.add_middleware(RequestTimingMiddleware)
 
 app.include_router(catalog_router)
 app.include_router(reading_router)
