@@ -6,6 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.catalog.api.router import router as catalog_router
+from app.reading_routes import router as reading_router
 from app.shared.database import get_session
 from app.shared.error_handlers import register_error_handlers
 
@@ -23,6 +24,7 @@ app.add_middleware(
 )
 
 app.include_router(catalog_router)
+app.include_router(reading_router)
 
 
 @app.get("/health")
