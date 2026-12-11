@@ -96,7 +96,7 @@ export default function App() {
         <h2 className="section-title">Aktuelle Bücher</h2>
         <section className="grid book-list">
           {books.map((book) => (
-            <BookCard key={book.id} book={book} isAdmin={user.admin} onChanged={loadBooks} />
+            <BookCard key={book.id} book={book} userId={user.id} isAdmin={user.admin} onChanged={loadBooks} />
           ))}
         </section>
       </section>

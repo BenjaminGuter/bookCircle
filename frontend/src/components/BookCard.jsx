@@ -1,14 +1,16 @@
 import { useRef, useState } from 'react'
 import { coverSrc, deleteCover, uploadCover } from '../api/books'
+import ReadingProgress from './ReadingProgress'
 
 const FORMAT_LABELS = { paperback: 'Taschenbuch', hardcover: 'Hardcover', ebook: 'E-Book' }
 
-export default function BookCard({ book, isAdmin, onChanged }) {
+export default function BookCard({ book, userId, isAdmin, onChanged }) {
   const fileInput = useRef(null)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
   const [version, setVersion] = useState(0)
   const [editionId, setEditionId] = useState(book.editions[0].id)
+  const [showProgress, setShowProgress] = useState(false)
 
   // Die gewählte Ausgabe bestimmt Cover und Seitenzahl
   const edition = book.editions.find((e) => e.id === editionId) ?? book.editions[0]
@@ -57,6 +59,14 @@ export default function BookCard({ book, isAdmin, onChanged }) {
       </select>
       {(edition.publisher || edition.published_year) && (
         <p className="meta">{[edition.publisher, edition.published_year].filter(Boolean).join(', ')}</p>
+      )}
+      {userId && (
+        <div className="reading-panel">
+          <button type="button" aria-expanded={showProgress} onClick={() => setShowProgress(!showProgress)}>
+            Lesefortschritt
+          </button>
+          {showProgress && <ReadingProgress key={`${userId}:${edition.id}`} editionId={edition.id} />}
+        </div>
       )}
 
       {isAdmin && (
