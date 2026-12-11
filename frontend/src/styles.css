@@ -103,3 +103,16 @@ section.navigation-elements {
     }
 
 }.edition { width: 100%; margin-top: .5rem; padding: .25rem; }
+
+.reading-panel { margin-top: .75rem; }
+.reading-progress {
+    display: grid;
+    gap: .45rem;
+    margin-top: .6rem;
+    font-size: .85rem;
+}
+.reading-page { display: grid; gap: .25rem; }
+.reading-page input { min-width: 0; padding: .35rem; font: inherit; }
+.reading-progress progress { width: 100%; accent-color: #15048f; }
+.reading-progress p { margin: 0; }
+.reading-feedback { color: #236036; }

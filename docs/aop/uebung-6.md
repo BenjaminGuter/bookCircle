@@ -19,7 +19,13 @@ Beim Backend-Stand `970864e` liefen **149 Tests** erfolgreich. Die [Domain-Tests
 
 ## Frontend
 
-Die Oberfläche für diesen Ablauf steht noch aus. Vorgesehen sind eine Seiteneingabe bei der gewählten Ausgabe, eine explizite Korrekturoption, Rückmeldung bei Validierungsfehlern und eine Abschlussmeldung anhand von `just_finished`.
+Nach Auswahl eines Dev-Nutzers lässt sich der Lesefortschritt auf der Buchkarte öffnen. Die [Oberfläche](../../frontend/src/components/ReadingProgress.jsx) lädt mit `GET /editions/{edition_id}/progress` den Stand für die gewählte Ausgabe und zeigt die gespeicherte Seite, die Gesamtseitenzahl und den Prozentwert an. Bei einem neuen Buch beginnt die Anzeige bei Seite 0. Gehört der Fortschritt zu einer anderen Ausgabe, weist die Oberfläche darauf hin, die ursprünglich verwendete Ausgabe auszuwählen.
+
+Die Seiteneingabe akzeptiert ganze Zahlen von 0 bis zur letzten Seite. Eine frühere Seite lässt sich über die Option „Fortschritt korrigieren“ speichern. Während des Speicherns sind die Formularfelder gesperrt. Die Oberfläche zeigt Fehler am Formular an und meldet nach erfolgreichem Speichern entweder „Lesefortschritt gespeichert“ oder „Buch abgeschlossen!“. Beim Nutzer- oder Ausgabenwechsel lädt das geöffnete Formular den passenden Stand.
+
+Zum Ausprobieren einen Dev-Nutzer wählen, auf einer Buchkarte „Lesefortschritt“ öffnen und die letzte Seite speichern. Beim erneuten Öffnen sollte der gespeicherte Stand bei 100 % liegen. Anschließend lässt sich mit aktivierter Korrekturoption eine frühere Seite speichern.
+
+`npm run build` und `npm run lint` liefen erfolgreich. Die beiden Lint-Warnungen betreffen das bestehende Login-Formular. Der Backend-Testlauf nach der Ergänzung des Lese-Endpunkts ergab **153 bestandene Tests und 88,63 % Gesamt-Coverage**. Die API-Tests prüfen, dass ein neuer Fortschritt bei Seite 0 beginnt und ein vorhandener Fortschritt mit seiner gespeicherten Seitenzahl geladen wird. Ein durchgängiger Browser-Test mit PostgreSQL steht aus.
 
 ## AOP-Analyse
 

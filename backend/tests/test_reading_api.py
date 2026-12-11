@@ -2,6 +2,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -44,3 +45,30 @@ def test_progress_update_requires_dev_user(monkeypatch):
     monkeypatch.setitem(app.dependency_overrides, get_session, lambda: Mock())
     response = TestClient(app).put(f"/editions/{uuid4()}/progress", json={"page": 1})
     assert response.status_code == 401
+
+
+@pytest.mark.parametrize("saved_page", [None, 90])
+def test_reading_progress_loads_new_or_saved_position(monkeypatch, saved_page):
+    user_id, edition_id, book_id = uuid4(), uuid4(), uuid4()
+    session = Mock()
+    edition = SimpleNamespace(id=edition_id, book_id=book_id, page_count=300)
+    saved = None if saved_page is None else SimpleNamespace(
+        user_id=user_id, book_id=book_id, edition_id=edition_id,
+        last_read_page=saved_page, total_pages=330,
+    )
+    session.execute.side_effect = [
+        Mock(**{"scalar_one_or_none.return_value": user_id}),
+        Mock(**{"one_or_none.return_value": edition}),
+        Mock(**{"one_or_none.return_value": saved}),
+    ]
+    monkeypatch.setitem(app.dependency_overrides, get_session, lambda: session)
+
+    response = TestClient(app).get(
+        f"/editions/{edition_id}/progress", headers={"X-User-Id": str(user_id)}
+    )
+
+    assert response.status_code == 200
+    expected = {"page": 0, "total_pages": 300, "percentage": 0} if saved is None else {
+        "page": 90, "total_pages": 330, "percentage": 27
+    }
+    assert response.json() == expected

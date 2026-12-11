@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -11,6 +11,7 @@ from app.reading.domain.progress import BookFinished, ReadingProgressChanged
 from app.reading.infrastructure.sql_edition_lookup import SqlEditionLookup
 from app.reading.infrastructure.sql_progress_repository import SqlReadingProgressRepository
 from app.shared.database import get_session
+from app.shared.errors import DomainError, NotFoundError
 from app.shared.events import DomainEvent
 
 router = APIRouter(tags=["reading"])
@@ -22,19 +23,45 @@ class ProgressUpdate(BaseModel):
 
 
 def require_reader(
+    request: Request,
     x_user_id: UUID | None = Header(default=None),
     session: Session = Depends(get_session, scope="function"),
 ) -> UUID:
     if x_user_id is None:
         raise HTTPException(401, "Header X-User-Id fehlt")
     # Serialisiert Fortschrittsänderungen desselben Nutzers bis zum Commit.
+    query = "SELECT id FROM identity.users WHERE id = :id"
+    if request.method == "PUT":
+        query += " FOR UPDATE"
     user_id = session.execute(
-        text("SELECT id FROM identity.users WHERE id = :id FOR UPDATE"),
+        text(query),
         {"id": x_user_id},
     ).scalar_one_or_none()
     if user_id is None:
         raise HTTPException(401, "Unbekannter Dev-Nutzer")
     return user_id
+
+
+@router.get("/editions/{edition_id}/progress")
+def read_progress(
+    edition_id: UUID,
+    user_id: UUID = Depends(require_reader),
+    session: Session = Depends(get_session, scope="function"),
+):
+    edition = SqlEditionLookup(session).find(edition_id)
+    if edition is None:
+        raise NotFoundError("Ausgabe nicht gefunden")
+
+    progress = SqlReadingProgressRepository(session).get(user_id, edition.book_id)
+    if progress is None:
+        return {"page": 0, "total_pages": edition.page_count, "percentage": 0}
+    if progress.edition_id != edition_id:
+        raise DomainError("Wähle die Ausgabe, in der du dieses Buch begonnen hast")
+    return {
+        "page": progress.last_read_page,
+        "total_pages": progress.total_pages,
+        "percentage": progress.percentage(),
+    }
 
 
 @router.put("/editions/{edition_id}/progress")
