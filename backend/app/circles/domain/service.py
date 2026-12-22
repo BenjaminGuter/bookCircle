@@ -13,6 +13,15 @@ class ProgressSnapshot:
     page: int
     total_pages: int
 
+    def percentage(self) -> int:
+        return 100 * self.page // self.total_pages
+
+
+def _is_behind(progress: ProgressSnapshot | None, target: int) -> bool:
+    if progress is None:
+        return target > 0
+    return progress.page * 100 < target * progress.total_pages
+
 
 class CircleProgressService:
     """Domain Service: Auswertung über mehrere Mitglieder mit unterschiedlichen Ausgaben."""
@@ -21,7 +30,7 @@ class CircleProgressService:
         """Prozent pro Mitglied (abgerundet). Wer noch nichts gelesen hat, steht bei 0."""
         by_user = {p.user_id: p for p in progresses}
         return {
-            uid: (100 * by_user[uid].page // by_user[uid].total_pages) if uid in by_user else 0
+            uid: progress.percentage() if (progress := by_user.get(uid)) is not None else 0
             for uid in circle.memberships
         }
 
@@ -34,10 +43,7 @@ class CircleProgressService:
             return []
         target = circle.reading_plan.target_percent(today)
         by_user = {p.user_id: p for p in progresses}
-        behind = []
-        for uid in circle.memberships:
-            p = by_user.get(uid)
-            page, total = (p.page, p.total_pages) if p else (0, 1)
-            if page * 100 < target * total:
-                behind.append(uid)
-        return behind
+        return [
+            uid for uid in circle.memberships
+            if _is_behind(by_user.get(uid), target)
+        ]

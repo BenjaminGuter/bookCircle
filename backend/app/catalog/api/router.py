@@ -19,20 +19,25 @@ def get_cover_service(session: Session = Depends(get_session)) -> ManageEditionC
     return ManageEditionCover(SqlBookRepository(session), LocalCoverStorage())
 
 
+def _edition_response(edition: dict) -> dict:
+    return {
+        "id": edition["id"],
+        "format": edition["format"],
+        "page_count": edition["page_count"],
+        "isbn": edition["isbn"],
+        "publisher": edition["publisher"],
+        "published_year": edition["published_year"],
+        "cover_url": f"/editions/{edition['id']}/cover" if edition["has_cover"] else None,
+    }
+
+
 @router.get("/books")
 def list_books(session: Session = Depends(get_session)):
     """Werke mit ihren Ausgaben. cover_url ist null, wenn die Ausgabe kein Cover hat."""
     return [
         {
             "id": b["id"], "title": b["title"], "authors": b["authors"],
-            "editions": [
-                {
-                    "id": e["id"], "format": e["format"], "page_count": e["page_count"],
-                    "isbn": e["isbn"], "publisher": e["publisher"], "published_year": e["published_year"],
-                    "cover_url": f"/editions/{e['id']}/cover" if e["has_cover"] else None,
-                }
-                for e in b["editions"]
-            ],
+            "editions": list(map(_edition_response, b["editions"])),
         }
         for b in SqlBookRepository(session).list_overview()
     ]

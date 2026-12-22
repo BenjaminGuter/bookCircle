@@ -142,6 +142,47 @@ def test_member_without_progress_is_behind(circle_with_member):
     assert CircleProgressService().members_behind(circle, progresses, date(2026, 12, 15)) == [member]
 
 
+def test_group_progress_maps_only_members_in_membership_order(circle_with_member):
+    circle, owner, member = circle_with_member
+    outsider = uuid4()
+    snapshots = (
+        snapshot for snapshot in [
+            ProgressSnapshot(member, 1, 3),
+            ProgressSnapshot(outsider, 9, 10),
+            ProgressSnapshot(owner, 1, 2),
+            ProgressSnapshot(owner, 2, 3),
+        ]
+    )
+
+    result = CircleProgressService().group_progress(circle, snapshots)
+
+    assert list(result.items()) == [(owner, 66), (member, 33)]
+
+
+def test_members_behind_filters_outsiders_and_preserves_membership_order(circle_with_member):
+    circle, owner, member = circle_with_member
+    at_target, outsider = uuid4(), uuid4()
+    circle.join(at_target)
+    circle.set_reading_plan(ReadingPlan(date(2026, 12, 1), 20), by_user_id=owner)
+    snapshots = [
+        ProgressSnapshot(outsider, 0, 250),
+        ProgressSnapshot(at_target, 50, 250),
+        ProgressSnapshot(owner, 99, 500),
+    ]
+
+    result = CircleProgressService().members_behind(circle, iter(snapshots), date(2026, 12, 8))
+
+    assert result == [owner, member]
+
+
+def test_no_member_is_behind_when_plan_target_is_zero(circle_with_member):
+    circle, owner, _ = circle_with_member
+    start = date(2026, 12, 1)
+    circle.set_reading_plan(ReadingPlan(start, 20), by_user_id=owner)
+
+    assert CircleProgressService().members_behind(circle, [], start) == []
+
+
 # Use Case JoinCircle: Beitritt mit der eigenen Ausgabe
 
 
