@@ -13,7 +13,7 @@ from app.catalog.api import router as catalog_router
 from app.main import app
 from app.shared.auth import require_admin
 from app.shared.database import get_session
-from tests.fakes import JPEG, PNG, InMemoryBookRepository
+from tests.fakes import JPEG, PNG, InMemoryBookRepository, make_edition
 
 
 class FakeSession:
@@ -51,6 +51,8 @@ def test_health_db_runs_a_query():
 
 def test_list_books_returns_editions_with_cover_url(api, book, edition, books, monkeypatch, cover_service):
     cover_service.set_cover(edition.id, PNG)
+    other_edition = make_edition(publisher="Testverlag", published_year=2026)
+    book.add_edition(other_edition)
     monkeypatch.setattr(catalog_router, "SqlBookRepository", lambda session: books)
     app.dependency_overrides[get_session] = lambda: None
 
@@ -58,11 +60,15 @@ def test_list_books_returns_editions_with_cover_url(api, book, edition, books, m
 
     assert entry["title"] == book.title
     assert entry["authors"] == ["Testautor"]
-    [listed] = entry["editions"]
+    listed, other = entry["editions"]
     assert listed["id"] == str(edition.id)
     assert listed["page_count"] == edition.page_count
     assert listed["format"] == "hardcover"
     assert listed["cover_url"] == f"/editions/{edition.id}/cover"
+    assert other["id"] == str(other_edition.id)
+    assert other["publisher"] == "Testverlag"
+    assert other["published_year"] == 2026
+    assert other["cover_url"] is None
 
 
 def test_list_books_without_cover(api, book, monkeypatch):
