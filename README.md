@@ -43,10 +43,13 @@ Die Datenbank läuft in Docker, Backend und Frontend laufen lokal mit Hot Reload
    ```
    Dann http://localhost:5173 öffnen. Oben muss "Backend verbunden" stehen.
    Das Frontend ruft das Backend über den Proxy unter `/api` auf.
-6. Tests (im Ordner `backend`, mit aktivierter `.venv`, Datenbank nicht nötig):
+6. Tests im Ordner `backend` mit aktivierter `.venv`:
    ```
-   pytest --cov
+   python -m pytest
    ```
+   Für den vollständigen Lauf mit Coverage setze `BOOKCIRCLE_TEST_DATABASE_URL` auf eine
+   separate PostgreSQL-Datenbank mit dem Schema und den Seed-Daten aus `db/init/`.
+   Führe dann `python -m pytest --cov` aus. Die CI richtet diese Datenbank automatisch ein.
 
 Beenden: `Strg+C` in den beiden Terminals, Datenbank mit `docker compose stop`.
 
@@ -384,7 +387,8 @@ Datei: `.github/workflows/ci.yml`
 
 ## Tests (`backend/tests/`)
 
-Die Tests laufen ohne Datenbank: Repositories und Dateispeicher werden durch In-Memory-Fakes ersetzt (`tests/fakes.py`).
+Die regulären Tests verwenden In-Memory-Fakes für Repositories und Dateispeicher (`tests/fakes.py`).
+Der PostgreSQL-Integrationstest verwendet die separat konfigurierte Testdatenbank und setzt seine Änderungen per Rollback zurück.
 
 | Datei                  | Prüft                                                                  |
 | ---------------------- | ---------------------------------------------------------------------- |
@@ -396,6 +400,7 @@ Die Tests laufen ohne Datenbank: Repositories und Dateispeicher werden durch In-
 | `test_discussion.py`   | Threads, Beiträge, Spoiler-Schutz                                      |
 | `test_book_position.py`| Umrechnung Seite ↔ Promille                                            |
 | `test_architecture.py` | keine Import-Zyklen, Contexts unabhängig, Domain ohne Frameworks       |
+| `test_circle_api_postgres.py` | Gründung, Mitgliedschaft, Leseplan, Fortschrittsprojektion und Austritt gegen PostgreSQL |
 
 Die Coverage wird mit `pytest-cov` gemessen (Einstellungen in `backend/.coveragerc`). Liegt sie unter 80 %, schlägt der Testlauf fehl.
 
