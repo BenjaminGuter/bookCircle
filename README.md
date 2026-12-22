@@ -74,6 +74,22 @@ Im Frontend oben über "Dev-Nutzer" wählbar, per API über den Header `X-User-I
 Nur Admins können Buchcover hinzufügen, ändern und löschen (JPEG, PNG oder WebP, maximal 2 MB).
 Die Cover-Dateien liegen lokal in `backend/data/covers` (nicht im Repo), in der Datenbank stehen nur die Metadaten.
 
+## Diskussionen im Lesekreis
+
+Die API-Dokumentation listet die Diskussions-Endpunkte unter `discussion`.
+Verwende für lokale Tests den Header `X-User-Id` eines Dev-Nutzers.
+
+| Anfrage | Ergebnis |
+| --- | --- |
+| `GET /circles/{circle_id}/threads` | Sichtbare Threads des Lesekreises |
+| `POST /circles/{circle_id}/threads` | Thread mit `title` und `page` aus der aktuell gelesenen Ausgabe anlegen |
+| `GET /circles/{circle_id}/threads/{thread_id}` | Sichtbaren Thread mit Beiträgen laden |
+| `POST /circles/{circle_id}/threads/{thread_id}/posts` | Beitrag mit `text` verfassen |
+
+Der Zugriff setzt eine Mitgliedschaft und für jeden Thread den nötigen Lesestand voraus.
+Die Abfrage vergleicht Seitenanteile ohne Rundung. Gesperrte Threads fehlen in der Liste
+und liefern bei einem direkten Lese- oder Schreibzugriff `404`.
+
 ## Datenbank
 
 Die Skripte in `db/init/` (Schema und Testdaten) laufen nur, wenn das Datenbank-Volume leer ist.
@@ -400,7 +416,7 @@ Der PostgreSQL-Integrationstest verwendet die separat konfigurierte Testdatenban
 | `test_discussion.py`   | Threads, Beiträge, Spoiler-Schutz                                      |
 | `test_book_position.py`| Umrechnung Seite ↔ Promille                                            |
 | `test_architecture.py` | keine Import-Zyklen, Contexts unabhängig, Domain ohne Frameworks       |
-| `test_circle_api_postgres.py` | Gründung, Mitgliedschaft, Leseplan, Fortschrittsprojektion und Austritt gegen PostgreSQL |
+| `test_circle_api_postgres.py` | Lesekreis-Ablauf, Fortschrittsprojektion, Diskussion und Spoiler-Grenzfälle gegen PostgreSQL |
 
 Die Coverage wird mit `pytest-cov` gemessen (Einstellungen in `backend/.coveragerc`). Liegt sie unter 80 %, schlägt der Testlauf fehl.
 
