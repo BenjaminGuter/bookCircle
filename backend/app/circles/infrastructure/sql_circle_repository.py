@@ -3,15 +3,16 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-# Import-Pfad ggf. anpassen
 from app.circles.domain.circle import Membership, ReadingCircle, ReadingPlan
+from app.circles.domain.service import ProgressSnapshot
 
 
 class SqlReadingCircleRepository:
     """Implementiert das ReadingCircleRepository-Protocol aus der Domain (Fortschritt liegt im Context Reading, nicht mehr hier)."""
 
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: Session, *, lock: bool = False) -> None:
         self._s = session
+        self._lock = lock
 
     def add(self, circle: ReadingCircle) -> None:
         self._s.execute(
@@ -32,15 +33,18 @@ class SqlReadingCircleRepository:
         self._sync_memberships(circle)
 
     def get(self, circle_id: UUID) -> ReadingCircle | None:
+        query = """SELECT id, name, owner_id, book_id, plan_start, plan_percent_per_week
+                   FROM circles.reading_circles WHERE id = :id"""
+        if self._lock:
+            query += " FOR UPDATE"
         row = self._s.execute(
-            text("""SELECT id, name, owner_id, book_id, plan_start, plan_percent_per_week
-                    FROM circles.reading_circles WHERE id = :id"""),
+            text(query),
             {"id": circle_id},
         ).one_or_none()
         if row is None:
             return None
         members = self._s.execute(
-            text("SELECT user_id FROM circles.memberships WHERE circle_id = :id"),
+            text("SELECT user_id FROM circles.memberships WHERE circle_id = :id ORDER BY joined_at, user_id"),
             {"id": circle_id},
         ).all()
         plan = ReadingPlan(row.plan_start, row.plan_percent_per_week) if row.plan_start else None
@@ -51,9 +55,20 @@ class SqlReadingCircleRepository:
 
     def list_by_member(self, user_id: UUID) -> list[ReadingCircle]:
         ids = self._s.execute(
-            text("SELECT circle_id FROM circles.memberships WHERE user_id = :u"), {"u": user_id}
+            text("SELECT circle_id FROM circles.memberships WHERE user_id = :u ORDER BY joined_at, circle_id"),
+            {"u": user_id},
         ).scalars().all()
         return [c for i in ids if (c := self.get(i)) is not None]
+
+    def progress_snapshots(self, circle: ReadingCircle) -> list[ProgressSnapshot]:
+        rows = self._s.execute(
+            text("""SELECT p.user_id, p.last_read_page, p.total_pages
+                    FROM reading.progress p
+                    JOIN circles.memberships m ON m.user_id = p.user_id
+                    WHERE m.circle_id = :circle_id AND p.book_id = :book_id"""),
+            {"circle_id": circle.id, "book_id": circle.book_id},
+        )
+        return [ProgressSnapshot(row.user_id, row.last_read_page, row.total_pages) for row in rows]
 
     @staticmethod
     def _plan(circle: ReadingCircle) -> dict:

@@ -31,7 +31,7 @@ def require_reader(
         raise HTTPException(401, "Header X-User-Id fehlt")
     # Serialisiert Fortschrittsänderungen desselben Nutzers bis zum Commit.
     query = "SELECT id FROM identity.users WHERE id = :id"
-    if request.method == "PUT":
+    if request.method in {"POST", "PUT"}:
         query += " FOR UPDATE"
     user_id = session.execute(
         text(query),
