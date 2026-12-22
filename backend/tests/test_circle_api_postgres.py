@@ -76,3 +76,50 @@ def test_circle_lifecycle_and_progress_projection(postgres_client):
     assert api.delete(f"{path}/memberships/me", headers=BEN).status_code == 204
     assert circle not in api.get("/circles", headers=BEN).json()
     assert api.get(path, headers=BEN).status_code == 403
+
+
+def test_discussion_visibility_and_creation(postgres_client):
+    api, db = postgres_client
+    circle = "/circles/d0000000-0000-0000-0000-000000000001"
+    threads = f"{circle}/threads"
+    hidden = f"{threads}/e0000000-0000-0000-0000-000000000002"
+    assert api.get(threads).status_code == 401
+    visible = api.get(threads, headers=BEN)
+    assert visible.status_code == 200
+    [first] = visible.json()
+    assert first["title"] == "Der Fluch der Baskervilles"
+    detail = api.get(f"{threads}/{first['id']}", headers=BEN)
+    assert len(detail.json()["posts"]) == 2
+    assert api.get(hidden, headers=BEN).status_code == 404
+    assert api.post(f"{hidden}/posts", headers=BEN, json={"text": "Test"}).status_code == 404
+    assert api.post(threads, headers=BEN, json={"title": "Zu früh", "page": 61}).status_code == 422
+
+    created = api.post(threads, headers=BEN, json={"title": "  Bei Seite 60  ", "page": 60})
+    assert created.status_code == 201
+    assert created.json()["title"] == "Bei Seite 60"
+    thread = f"{threads}/{created.json()['id']}"
+    assert api.post(f"{thread}/posts", headers=JANA, json={"text": "  "}).status_code == 422
+    reply = api.post(f"{thread}/posts", headers=JANA, json={"text": "  Ein Beitrag  "})
+    assert reply.status_code == 201
+    assert reply.json()["text"] == "Ein Beitrag"
+    assert api.get(thread, headers=BEN).json()["posts"] == [reply.json()]
+
+    # Beide Anteile liegen in derselben Promille-Stufe. Der frühere bleibt gesperrt.
+    db.execute(
+        text("""UPDATE discussion.reader_progress SET page = 99, total_pages = 2000
+                WHERE user_id = :user_id AND book_id = :book_id"""),
+        {"user_id": BEN["X-User-Id"], "book_id": BOOK},
+    )
+    db.execute(
+        text("UPDATE discussion.threads SET page = 100, total_pages = 2001 WHERE id = :id"),
+        {"id": created.json()["id"]},
+    )
+    assert api.get(threads, headers=BEN).json() == []
+    assert api.get(thread, headers=BEN).status_code == 404
+    assert api.post(f"{thread}/posts", headers=BEN, json={"text": "Zu früh"}).status_code == 404
+
+    assert api.delete(f"{circle}/memberships/me", headers=BEN).status_code == 204
+    assert api.get(threads, headers=BEN).status_code == 403
+    assert api.get(thread, headers=BEN).status_code == 403
+    assert api.post(threads, headers=BEN, json={"title": "Kein Mitglied", "page": 1}).status_code == 403
+    assert api.post(f"{thread}/posts", headers=BEN, json={"text": "Kein Mitglied"}).status_code == 403
