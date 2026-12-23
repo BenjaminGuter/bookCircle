@@ -3,8 +3,8 @@
 
 INSERT INTO identity.users (id, email, display_name, password_hash, role) VALUES
  ('11111111-1111-1111-1111-111111111111', 'jana@example.com',      'Jana', 'dummy-hash', 'admin'),
- ('22222222-2222-2222-2222-222222222222', 'benjamin@example.com',  'Ben',  'dummy-hash', 'reader'),
- ('33333333-3333-3333-3333-333333333333', 'maximilian@example.com','Maxi', 'dummy-hash', 'reader');
+ ('22222222-2222-2222-2222-222222222222', 'benjamin@example.com',  'Ben',  'dummy-hash', 'admin'),
+ ('33333333-3333-3333-3333-333333333333', 'maximilian@example.com','Maxi', 'dummy-hash', 'admin');
 
 INSERT INTO catalog.authors (id, name) VALUES
  ('a0000000-0000-0000-0000-000000000001', 'Arthur Conan Doyle'),

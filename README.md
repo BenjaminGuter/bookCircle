@@ -61,15 +61,60 @@ Beenden: `Strg+C` in den beiden Terminals, Datenbank mit `docker compose stop`.
 | Backend (FastAPI)      | 8000 | http://localhost:8000/docs |
 | Datenbank (PostgreSQL) | 5432 | `localhost:5432`           |
 
-## Testnutzer (nur Entwicklung, kein echtes Login)
+## Registrierung und Anmeldung
 
-Im Frontend oben über "Dev-Nutzer" wählbar, per API über den Header `X-User-Id`:
+Über „Login“ und „Konto erstellen“ lassen sich Konten mit Anzeigename, E-Mail-Adresse
+und Passwort registrieren. Die Registrierung vergibt die Rolle `reader`. Die Rolle
+`admin` wird serverseitig geprüft. Lesefortschritt, Lesekreise und Diskussionen nutzen
+die angemeldete Identität. Kreisleitung und Mitgliedschaft werden pro Lesekreis geprüft.
 
-| Nutzer | ID                                     | Rolle |
-| ------ | -------------------------------------- | ----- |
-| Jana   | `11111111-1111-1111-1111-111111111111` | Admin |
-| Ben    | `22222222-2222-2222-2222-222222222222` | Leser |
-| Maxi   | `33333333-3333-3333-3333-333333333333` | Leser |
+| Anfrage | Ergebnis |
+| --- | --- |
+| `POST /auth/register` | Konto mit `email`, `display_name` und `password` anlegen |
+| `POST /auth/login` | Mit `email` und `password` anmelden und Sitzungscookie setzen |
+| `GET /auth/me` | Aktuelles Konto und Status des Dev-Zugangs abfragen |
+| `POST /auth/logout` | Sitzung serverseitig widerrufen und Cookie löschen |
+
+Passwörter werden mit PBKDF2-HMAC-SHA256 und individuellem Salt gespeichert.
+Sitzungen laufen nach zwölf Stunden ab. Das Cookie ist `HttpOnly` und `SameSite=Strict`.
+Bei HTTPS und außerhalb von Loopback wird es mit `Secure` gesetzt. Schreibzugriffe
+mit Sitzungscookie erfordern den Header `X-BookCircle-Request: 1`. Das Frontend sendet ihn automatisch.
+
+Bestehende lokale Datenbank-Volumes benötigen einmalig die zusätzliche Sitzungstabelle.
+Das Skript kann mehrfach ausgeführt werden und erhält vorhandene Daten.
+
+```powershell
+Get-Content -Raw db/init/03_identity_sessions.sql |
+    docker compose exec -T db psql -U bookcircle -d bookcircle -v ON_ERROR_STOP=1
+```
+
+Bei anderen lokalen Datenbanknamen oder Benutzern passe die Argumente an. Neue Volumes
+führen das Skript beim Start automatisch aus.
+
+## Testnutzer für die lokale Entwicklung
+
+Mit `BOOKCIRCLE_DEV_AUTH=1` in der Projekt-`.env` und einem Backend-Neustart erscheint
+die Auswahl „Dev-Nutzer“. In diesem Modus akzeptiert die API auch `X-User-Id`.
+Frische lokale Seed-Daten legen alle drei Konten als Admins an. Der reguläre
+Login funktioniert auch bei deaktiviertem Dev-Modus.
+
+| Nutzer | E-Mail | Lokales Testpasswort | Rolle |
+| --- | --- | --- | --- |
+| Jana | `jana@example.com` | `adminTest123!` | Admin |
+| Ben | `benjamin@example.com` | `adminTest123!` | Admin |
+| Maxi | `maximilian@example.com` | `adminTest123!` | Admin |
+
+Für ein bestehendes lokales Volume wende nach Einrichtung der Sitzungstabelle
+das Seed-Update vom Projektstamm aus an. Es ersetzt nur Platzhalter-Passwörter.
+
+```powershell
+Get-Content -Raw db/init/04_seed_admin_passwords.sql |
+    docker compose exec -T db psql -U bookcircle -d bookcircle -v ON_ERROR_STOP=1
+```
+
+Das gemeinsame Passwort ist für lokale Projekt- und Testdatenbanken gedacht.
+Individuelle Passwörter lassen sich weiterhin im Ordner `backend` mit
+`python -m app.identity.setup_dev_accounts` hinterlegen.
 
 Nur Admins können Buchcover hinzufügen, ändern und löschen (JPEG, PNG oder WebP, maximal 2 MB).
 Die Cover-Dateien liegen lokal in `backend/data/covers` (nicht im Repo), in der Datenbank stehen nur die Metadaten.
@@ -77,7 +122,8 @@ Die Cover-Dateien liegen lokal in `backend/data/covers` (nicht im Repo), in der 
 ## Diskussionen im Lesekreis
 
 Die API-Dokumentation listet die Diskussions-Endpunkte unter `discussion`.
-Verwende für lokale Tests den Header `X-User-Id` eines Dev-Nutzers.
+Verwende eine angemeldete Sitzung oder im aktivierten Entwicklungsmodus den Header
+`X-User-Id` eines Dev-Nutzers.
 
 | Anfrage | Ergebnis |
 | --- | --- |
@@ -416,7 +462,7 @@ Der PostgreSQL-Integrationstest verwendet die separat konfigurierte Testdatenban
 | `test_discussion.py`   | Threads, Beiträge, Spoiler-Schutz                                      |
 | `test_book_position.py`| Umrechnung Seite ↔ Promille                                            |
 | `test_architecture.py` | keine Import-Zyklen, Contexts unabhängig, Domain ohne Frameworks       |
-| `test_circle_api_postgres.py` | Lesekreis-Ablauf, Fortschrittsprojektion, Diskussion und Spoiler-Grenzfälle gegen PostgreSQL |
+| `test_circle_api_postgres.py` | Lesekreis-Ablauf, Spoiler-Schutz sowie Registrierung, Sitzung, Rollenprüfung und Logout gegen PostgreSQL |
 
 Die Coverage wird mit `pytest-cov` gemessen (Einstellungen in `backend/.coveragerc`). Liegt sie unter 80 %, schlägt der Testlauf fehl.
 

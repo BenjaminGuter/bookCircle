@@ -18,7 +18,7 @@ export function setDevUser(id) {
 }
 
 export async function request(path, options = {}) {
-  const headers = { ...(options.headers ?? {}) }
+  const headers = { 'X-BookCircle-Request': '1', ...(options.headers ?? {}) }
   if (devUserId) headers['X-User-Id'] = devUserId
 
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers })
@@ -30,6 +30,7 @@ export async function request(path, options = {}) {
     } catch {
       // Antwort war kein JSON, dann bleibt der Statustext
     }
+    if (Array.isArray(detail)) detail = detail.map((error) => error.msg).join(' · ')
     throw new ApiError(res.status, detail)
   }
   if (res.status === 204) return null

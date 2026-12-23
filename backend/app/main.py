@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.catalog.api.router import router as catalog_router
 from app.circle_routes import router as circle_router
 from app.discussion_routes import router as discussion_router
+from app.identity_routes import router as identity_router
 from app.reading_routes import router as reading_router
 from app.shared.database import get_session
 from app.shared.error_handlers import register_error_handlers
@@ -30,6 +31,7 @@ app.add_middleware(RequestTimingMiddleware)
 app.include_router(catalog_router)
 app.include_router(circle_router)
 app.include_router(discussion_router)
+app.include_router(identity_router)
 app.include_router(reading_router)
 
 

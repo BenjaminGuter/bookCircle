@@ -16,6 +16,11 @@ from app.shared.auth import require_admin
 from tests.fakes import InMemoryBookRepository, InMemoryCoverStorage, make_book
 
 
+@pytest.fixture(autouse=True)
+def enable_seed_users(monkeypatch):
+    monkeypatch.setenv("BOOKCIRCLE_DEV_AUTH", "1")
+
+
 @pytest.fixture
 def book() -> Book:
     return make_book()
