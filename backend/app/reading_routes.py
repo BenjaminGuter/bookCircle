@@ -1,8 +1,7 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
-from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.discussion.infrastructure.sql_reader_progress import SqlReaderProgress
@@ -10,6 +9,7 @@ from app.reading.application.update_progress import UpdateReadingProgress
 from app.reading.domain.progress import BookFinished, ReadingProgressChanged
 from app.reading.infrastructure.sql_edition_lookup import SqlEditionLookup
 from app.reading.infrastructure.sql_progress_repository import SqlReadingProgressRepository
+from app.shared.auth import require_reader
 from app.shared.database import get_session
 from app.shared.errors import DomainError, NotFoundError
 from app.shared.events import DomainEvent
@@ -20,26 +20,6 @@ router = APIRouter(tags=["reading"])
 class ProgressUpdate(BaseModel):
     page: int
     correction: bool = False
-
-
-def require_reader(
-    request: Request,
-    x_user_id: UUID | None = Header(default=None),
-    session: Session = Depends(get_session, scope="function"),
-) -> UUID:
-    if x_user_id is None:
-        raise HTTPException(401, "Header X-User-Id fehlt")
-    # Serialisiert Fortschrittsänderungen desselben Nutzers bis zum Commit.
-    query = "SELECT id FROM identity.users WHERE id = :id"
-    if request.method in {"POST", "PUT"}:
-        query += " FOR UPDATE"
-    user_id = session.execute(
-        text(query),
-        {"id": x_user_id},
-    ).scalar_one_or_none()
-    if user_id is None:
-        raise HTTPException(401, "Unbekannter Dev-Nutzer")
-    return user_id
 
 
 @router.get("/editions/{edition_id}/progress")

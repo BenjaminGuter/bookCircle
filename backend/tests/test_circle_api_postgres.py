@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
+from app.identity.setup_dev_accounts import ACCOUNTS, configure_accounts
 from app.main import app
 from app.shared.database import get_session
 
@@ -123,3 +124,76 @@ def test_discussion_visibility_and_creation(postgres_client):
     assert api.get(thread, headers=BEN).status_code == 403
     assert api.post(threads, headers=BEN, json={"title": "Kein Mitglied", "page": 1}).status_code == 403
     assert api.post(f"{thread}/posts", headers=BEN, json={"text": "Kein Mitglied"}).status_code == 403
+
+
+def test_registration_session_role_and_logout(postgres_client, monkeypatch):
+    api, db = postgres_client
+    api.base_url = "https://testserver"
+    monkeypatch.delenv("BOOKCIRCLE_DEV_AUTH", raising=False)
+    password = "Local test password 42"
+    email = f"auth-{uuid4()}@example.test"
+    account = {"email": email.upper(), "display_name": "Testleser", "password": password, "role": "admin"}
+    credentials = {"email": email, "password": password}
+    action = {"X-BookCircle-Request": "1"}
+
+    assert api.get("/circles", headers=JANA).status_code == 401
+    registered = api.post("/auth/register", json=account)
+    assert registered.status_code == 201
+    user = registered.json()
+    assert user["email"] == email
+    assert user["role"] == "reader"
+    assert "password_hash" not in user
+    assert api.post("/auth/register", json=account).status_code == 409
+    assert api.post("/auth/login", json={**credentials, "password": "falsch"}).status_code == 401
+
+    login = api.post("/auth/login", json=credentials)
+    assert login.status_code == 200
+    cookie = login.headers["set-cookie"]
+    assert "HttpOnly" in cookie and "SameSite=strict" in cookie and "Secure" in cookie
+    assert api.get("/auth/me").json() == {"user": user, "dev_auth": False}
+    assert api.get("/circles").json() == []
+    circle = {"name": "Kreis mit Login", "book_id": BOOK}
+    assert api.post("/circles", json=circle).status_code == 403
+    assert api.post("/circles", headers=action, json=circle).status_code == 201
+    upload = api.put(f"/editions/{HARDCOVER}/cover", headers={**action, **JANA},
+                     files={"file": ("cover.png", b"test")})
+    assert upload.status_code == 403
+
+    digest, stored = db.execute(
+        text("""SELECT s.token_digest, u.password_hash
+                FROM identity.sessions s JOIN identity.users u ON u.id = s.user_id
+                WHERE u.email = :email"""),
+        {"email": email},
+    ).one()
+    token = api.cookies.get("bookcircle_session")
+    assert len(digest) == 64 and digest != token
+    assert stored.startswith("pbkdf2-sha256$") and password not in stored
+    assert api.post("/auth/logout", headers=action).status_code == 204
+    assert api.get("/auth/me").json()["user"] is None
+    api.cookies.set("bookcircle_session", token)
+    assert api.get("/circles").status_code == 401
+
+
+def test_seed_accounts_can_log_in_as_admins(postgres_client, monkeypatch):
+    api, db = postgres_client
+    api.base_url = "https://testserver"
+    monkeypatch.delenv("BOOKCIRCLE_DEV_AUTH", raising=False)
+    passwords = {user_id: f"Test password for {email}" for user_id, email in ACCOUNTS.items()}
+
+    for user_id, email in ACCOUNTS.items():
+        response = api.post("/auth/login", json={"email": email, "password": "adminTest123!"})
+        assert response.status_code == 200
+        assert response.json()["id"] == str(user_id)
+        assert response.json()["role"] == "admin"
+        assert api.post("/auth/logout", headers={"X-BookCircle-Request": "1"}).status_code == 204
+
+    with Session(bind=db, join_transaction_mode="create_savepoint") as session:
+        configure_accounts(session, passwords)
+        session.commit()
+
+    for user_id, email in ACCOUNTS.items():
+        response = api.post("/auth/login", json={"email": email, "password": passwords[user_id]})
+        assert response.status_code == 200
+        assert response.json()["id"] == str(user_id)
+        assert response.json()["role"] == "admin"
+        assert api.post("/auth/logout", headers={"X-BookCircle-Request": "1"}).status_code == 204

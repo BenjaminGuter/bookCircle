@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from fastapi.testclient import TestClient
 
 from app.catalog.api import router as catalog_router
@@ -135,21 +135,21 @@ def test_invalid_uuid_returns_422(api):
 
 def test_missing_header_returns_401():
     with pytest.raises(HTTPException) as error:
-        require_admin(x_user_id=None, session=FakeSession())
+        require_admin(Request({"type": "http"}), session=FakeSession())
     assert error.value.status_code == 401
 
 
 @pytest.mark.parametrize("role", ["user", None], ids=["regular user", "unknown role"])
 def test_non_admin_returns_403(role):
     with pytest.raises(HTTPException) as error:
-        require_admin(x_user_id=uuid4(), session=FakeSession(scalar=role))
+        require_admin(Request({"type": "http"}), x_user_id=uuid4(), session=FakeSession(scalar=role))
     assert error.value.status_code == 403
 
 
 def test_admin_is_accepted():
     user_id = uuid4()
     assert (
-        require_admin(x_user_id=user_id, session=FakeSession(scalar="admin")) == user_id
+        require_admin(Request({"type": "http"}), x_user_id=user_id, session=FakeSession(scalar="admin")) == user_id
     )
 
 

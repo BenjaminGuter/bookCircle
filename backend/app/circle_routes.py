@@ -15,7 +15,7 @@ from app.discussion.infrastructure.sql_reader_progress import SqlReaderProgress
 from app.reading.domain.progress import ReadingProgressChanged
 from app.reading.infrastructure.sql_edition_lookup import SqlEditionLookup
 from app.reading.infrastructure.sql_progress_repository import SqlReadingProgressRepository
-from app.reading_routes import require_reader
+from app.shared.auth import require_reader
 from app.shared.database import get_session
 from app.shared.errors import NotFoundError
 
