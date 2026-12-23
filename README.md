@@ -22,14 +22,15 @@ Die Datenbank läuft in Docker, Backend und Frontend laufen lokal mit Hot Reload
    docker compose up -d
    docker compose ps
    ```
-   `db` muss `healthy` anzeigen. Beim ersten Start werden `db/init/01_schema.sql` und `02_seed.sql`
-   automatisch ausgeführt (Tabellen und Testdaten).
+   `db` muss `healthy` anzeigen. Bei einem leeren Volume richtet Docker die
+   Basisstruktur und die Testdaten aus `db/init/` ein.
 4. Backend (neues Terminal):
    ```
    cd backend
    python -m venv .venv                   (nur beim ersten Mal) -> Mac: python3 -m venv .venv
    .venv\Scripts\activate                 (macOS/Linux: source .venv/bin/activate)
    pip install -r requirements.txt
+   python -m app.shared.migrate
    uvicorn app.main:app --reload
    ```
    Die Datenbankverbindung liest das Backend automatisch aus der `.env`.
@@ -49,7 +50,9 @@ Die Datenbank läuft in Docker, Backend und Frontend laufen lokal mit Hot Reload
    ```
    Für den vollständigen Lauf mit Coverage setze `BOOKCIRCLE_TEST_DATABASE_URL` auf eine
    separate PostgreSQL-Datenbank mit dem Schema und den Seed-Daten aus `db/init/`.
-   Führe dann `python -m pytest --cov` aus. Die CI richtet diese Datenbank automatisch ein.
+   Setze `BOOKCIRCLE_MIGRATION_DATABASE_URL` für den Migrationsbefehl auf dieselbe
+   Testdatenbank und führe anschließend `python -m pytest --cov` aus. Die CI richtet
+   die Testdatenbank und das aktuelle Schema automatisch ein.
 
 Beenden: `Strg+C` in den beiden Terminals, Datenbank mit `docker compose stop`.
 
@@ -80,16 +83,7 @@ Sitzungen laufen nach zwölf Stunden ab. Das Cookie ist `HttpOnly` und `SameSite
 Bei HTTPS und außerhalb von Loopback wird es mit `Secure` gesetzt. Schreibzugriffe
 mit Sitzungscookie erfordern den Header `X-BookCircle-Request: 1`. Das Frontend sendet ihn automatisch.
 
-Bestehende lokale Datenbank-Volumes benötigen einmalig die zusätzliche Sitzungstabelle.
-Das Skript kann mehrfach ausgeführt werden und erhält vorhandene Daten.
-
-```powershell
-Get-Content -Raw db/init/03_identity_sessions.sql |
-    docker compose exec -T db psql -U bookcircle -d bookcircle -v ON_ERROR_STOP=1
-```
-
-Bei anderen lokalen Datenbanknamen oder Benutzern passe die Argumente an. Neue Volumes
-führen das Skript beim Start automatisch aus.
+Die Sitzungstabelle wird über den Migrationsbefehl beim Backend-Setup eingerichtet.
 
 ## Testnutzer für die lokale Entwicklung
 
@@ -138,8 +132,22 @@ und liefern bei einem direkten Lese- oder Schreibzugriff `404`.
 
 ## Datenbank
 
-Die Skripte in `db/init/` (Schema und Testdaten) laufen nur, wenn das Datenbank-Volume leer ist.
-Nach einem `git pull`, der das Schema ändert, oder um die Testdaten neu zu laden:
+### Schema aktualisieren
+
+Führe nach einem Pull mit Schemaänderungen im Ordner `backend` bei laufender
+Datenbank `python -m app.shared.migrate` aus. Das Kommando nutzt standardmäßig
+`DATABASE_URL` aus der Projekt-`.env`. Mit `BOOKCIRCLE_MIGRATION_DATABASE_URL`
+kannst du eine separate Testdatenbank angeben.
+
+Die nummerierten SQL-Dateien unter `db/migrations/` laufen in Dateinamenreihenfolge.
+`public.bookcircle_migrations` speichert die ausgeführten Versionen. Das Kommando
+führt offene Migrationen und ihre Einträge in einer gemeinsamen Transaktion aus.
+Die erste Migration legt die Sitzungstabelle auch auf bestehenden Volumes an.
+
+### Testdaten zurücksetzen
+
+Die Skripte in `db/init/` laufen nur bei einem leeren Volume. Für einen bewusst
+gewählten Reset der lokalen Testdatenbank:
 
 ```
 docker compose down -v
@@ -148,6 +156,7 @@ docker compose up -d
 
 Achtung: Das löscht alle lokalen Datenbankdaten. Hochgeladene Cover-Dateien in `backend/data/covers`
 bleiben liegen, gehören danach aber zu keinem Buch mehr und können gelöscht werden.
+Führe nach dem Reset die Migrationen erneut aus.
 
 Direkter Zugriff:
 
@@ -450,7 +459,10 @@ Datei: `.github/workflows/ci.yml`
 ## Tests (`backend/tests/`)
 
 Die regulären Tests verwenden In-Memory-Fakes für Repositories und Dateispeicher (`tests/fakes.py`).
-Der PostgreSQL-Integrationstest verwendet die separat konfigurierte Testdatenbank und setzt seine Änderungen per Rollback zurück.
+Die PostgreSQL-Integrationstests verwenden eine separate Testdatenbank. Die
+API- und Migrationstests setzen ihre Änderungen per Rollback zurück. Der Test für
+parallele Beitritte nutzt zwei echte Transaktionen und räumt seine Testdatensätze
+anschließend auf.
 
 | Datei                  | Prüft                                                                  |
 | ---------------------- | ---------------------------------------------------------------------- |
@@ -462,7 +474,7 @@ Der PostgreSQL-Integrationstest verwendet die separat konfigurierte Testdatenban
 | `test_discussion.py`   | Threads, Beiträge, Spoiler-Schutz                                      |
 | `test_book_position.py`| Umrechnung Seite ↔ Promille                                            |
 | `test_architecture.py` | keine Import-Zyklen, Contexts unabhängig, Domain ohne Frameworks       |
-| `test_circle_api_postgres.py` | Lesekreis-Ablauf, Spoiler-Schutz sowie Registrierung, Sitzung, Rollenprüfung und Logout gegen PostgreSQL |
+| `test_circle_api_postgres.py` | Lesekreis-Ablauf, parallele Beitritte, Spoiler-Schutz, Anmeldung und wiederholbare Migrationen gegen PostgreSQL |
 
 Die Coverage wird mit `pytest-cov` gemessen (Einstellungen in `backend/.coveragerc`). Liegt sie unter 80 %, schlägt der Testlauf fehl.
 

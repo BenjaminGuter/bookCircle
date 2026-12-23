@@ -1,4 +1,6 @@
 import os
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from uuid import uuid4
 
 import pytest
@@ -6,9 +8,11 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
+from app.circles.infrastructure.sql_circle_repository import SqlReadingCircleRepository
 from app.identity.setup_dev_accounts import ACCOUNTS, configure_accounts
 from app.main import app
 from app.shared.database import get_session
+from app.shared.migrate import migrate
 
 JANA = {"X-User-Id": "11111111-1111-1111-1111-111111111111"}
 BEN = {"X-User-Id": "22222222-2222-2222-2222-222222222222"}
@@ -18,24 +22,92 @@ OTHER_BOOK_EDITION = "f1000000-0000-0000-0000-000000000003"
 
 
 @pytest.fixture
-def postgres_client(monkeypatch):
+def postgres_engine():
     database_url = os.environ.get("BOOKCIRCLE_TEST_DATABASE_URL")
     if not database_url:
         pytest.skip("Benötigt eine PostgreSQL-Testdatenbank mit BookCircle-Seed-Daten")
     engine = create_engine(database_url)
     try:
-        with engine.connect() as connection, connection.begin() as transaction:
-            def test_session():
-                with Session(bind=connection, join_transaction_mode="create_savepoint") as session:
-                    yield session
-                    session.commit()
-
-            monkeypatch.setitem(app.dependency_overrides, get_session, test_session)
-            with TestClient(app) as client:
-                yield client, connection
-            transaction.rollback()
+        yield engine
     finally:
         engine.dispose()
+
+
+@pytest.fixture
+def postgres_client(monkeypatch, postgres_engine):
+    with postgres_engine.connect() as connection, connection.begin() as transaction:
+        def test_session():
+            with Session(bind=connection, join_transaction_mode="create_savepoint") as session:
+                yield session
+                session.commit()
+
+        monkeypatch.setitem(app.dependency_overrides, get_session, test_session)
+        with TestClient(app) as client:
+            yield client, connection
+        transaction.rollback()
+
+
+def test_migration_runs_once_and_preserves_existing_accounts(postgres_client, tmp_path):
+    _, db = postgres_client
+    users_before = db.execute(text("SELECT count(*) FROM identity.users")).scalar_one()
+    migration = tmp_path / "9999_test_probe.sql"
+    migration.write_text("CREATE TEMP TABLE migration_test_probe (id int);", encoding="utf-8")
+    assert migrate(db, tmp_path) == [migration.name]
+    assert migrate(db, tmp_path) == []
+    assert db.execute(text("SELECT count(*) FROM migration_test_probe")).scalar_one() == 0
+    assert db.execute(text("SELECT count(*) FROM identity.users")).scalar_one() == users_before
+
+
+def test_concurrent_circle_joins_keep_both_memberships(monkeypatch, postgres_engine):
+    circle_id = uuid4()
+    user_ids = [uuid4(), uuid4()]
+    with postgres_engine.begin() as db:
+        db.execute(
+            text("""INSERT INTO identity.users (id, email, display_name, password_hash)
+                    VALUES (:id, :email, 'Paralleltest', 'dummy-hash')"""),
+            [{"id": user_id, "email": f"{user_id}@example.test"} for user_id in user_ids],
+        )
+        db.execute(
+            text("""INSERT INTO circles.reading_circles (id, name, owner_id, book_id)
+                    VALUES (:id, 'Paralleltest', :owner, :book)"""),
+            {"id": circle_id, "owner": JANA["X-User-Id"], "book": BOOK},
+        )
+
+    def test_session():
+        with Session(postgres_engine) as session:
+            yield session
+            session.commit()
+
+    rendezvous = Barrier(2, timeout=10)
+    original_get = SqlReadingCircleRepository.get
+
+    def synchronized_get(repository, requested_id):
+        if requested_id == circle_id:
+            rendezvous.wait()
+        return original_get(repository, requested_id)
+
+    def join(user_id):
+        with TestClient(app) as client:
+            return client.post(
+                f"/circles/{circle_id}/memberships",
+                headers={"X-User-Id": str(user_id)}, json={"edition_id": HARDCOVER},
+            ).status_code
+
+    monkeypatch.setitem(app.dependency_overrides, get_session, test_session)
+    monkeypatch.setattr(SqlReadingCircleRepository, "get", synchronized_get)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            assert list(workers.map(join, user_ids)) == [204, 204]
+        with postgres_engine.connect() as db:
+            members = db.execute(
+                text("SELECT user_id FROM circles.memberships WHERE circle_id = :id"), {"id": circle_id}
+            ).scalars()
+            assert set(members) == set(user_ids)
+    finally:
+        with postgres_engine.begin() as db:
+            db.execute(text("DELETE FROM circles.reading_circles WHERE id = :id"), {"id": circle_id})
+            db.execute(text("DELETE FROM reading.progress WHERE user_id = ANY(:ids)"), {"ids": user_ids})
+            db.execute(text("DELETE FROM identity.users WHERE id = ANY(:ids)"), {"ids": user_ids})
 
 
 def test_circle_lifecycle_and_progress_projection(postgres_client):

@@ -36,5 +36,10 @@ jobs:
         working-directory: .
         run: docker compose up -d --wait db
 
+      - name: PostgreSQL-Migrationen ausführen
+        run: python -m app.shared.migrate
+        env:
+          BOOKCIRCLE_MIGRATION_DATABASE_URL: ${{ env.BOOKCIRCLE_TEST_DATABASE_URL }}
+
       - name: Tests ausführen (mit Coverage, Build schlägt unter 80 % fehl)
         run: pytest -v --cov --cov-report=term-missing
