@@ -116,3 +116,31 @@ section.navigation-elements {
 .reading-progress progress { width: 100%; accent-color: #15048f; }
 .reading-progress p { margin: 0; }
 .reading-feedback { color: #236036; }
+
+.navigation-elements nav { display: flex; flex-wrap: wrap; gap: .75rem; }
+.navigation-elements a { color: #15048f; }
+.navigation-elements a[aria-current="page"] { font-weight: 700; }
+.prototype-page { width: min(72rem, calc(100% - 2rem)); margin: 0 auto; padding-bottom: 8rem; }
+.prototype-panel { margin: .75rem 0; padding: 1rem; border: 1px solid #d5d0c6; border-radius: 8px; background: white; }
+.prototype-panel summary { cursor: pointer; font-weight: 600; }
+.prototype-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; }
+.prototype-form fieldset { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; border: 0; margin: .65rem 0; padding: 0; }
+.prototype-page label { display: inline-flex; flex-direction: column; gap: .25rem; }
+.prototype-page input, .prototype-page select, .prototype-page textarea { padding: .35rem; max-width: 100%; }
+.prototype-page input[readonly] { width: 20rem; }
+.prototype-list { list-style: none; padding: 0; }
+.prototype-list > li { margin: .35rem 0; }
+.prototype-list p { white-space: pre-wrap; overflow-wrap: anywhere; }
+main > section.devTools {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    position: fixed;
+    inset: auto 0 0;
+    padding: 1rem clamp(1rem, 10vw, 10rem);
+    background: #cbc0ad;
+}
+@media (max-width: 700px) {
+    section.navigation-elements { gap: .75rem; flex-wrap: wrap; }
+    main > section.devTools { flex-wrap: wrap; gap: .4rem; padding: .6rem 1rem; }
+}

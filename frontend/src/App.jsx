@@ -2,10 +2,13 @@ import { useCallback, useEffect, useState } from 'react'
 import { getHealth, listBooks } from './api/books'
 import { setDevUser } from './api/client'
 import { getSession, logout } from './api/auth'
-import BookCard from './components/BookCard'
 import version from '../package.json'
-import heroImage from '../../img/mohammadreza-charkhgard-UolPvs1rBk8-unsplash.jpg'
 import Login from './components/login.jsx'
+import CatalogPage from './pages/CatalogPage'
+import LibraryPage from './pages/LibraryPage'
+import CirclesPage from './pages/CirclesPage'
+
+const PAGES = { '#buecher': 'Bücher', '#regale': 'Meine Regale', '#lesekreise': 'Lesekreise' }
 
 // NUR FÜR DIE ENTWICKLUNG: Test-Nutzer aus db/init/02_seed.sql, bis es ein echtes Login gibt.
 const DEV_USERS = [
@@ -24,6 +27,7 @@ export default function App() {
   const [devAuth, setDevAuth] = useState(false)
   const [authError, setAuthError] = useState('')
   const [isLoginOpen, setIsLoginOpen] = useState(false)
+  const [page, setPage] = useState(() => window.location.hash || '#buecher')
 
   const user = account
     ? { id: account.id, admin: account.role === 'admin' }
@@ -36,6 +40,12 @@ export default function App() {
     } catch (e) {
       setLoadError(e.message)
     }
+  }, [])
+
+  useEffect(() => {
+    const onHashChange = () => setPage(window.location.hash || '#buecher')
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
   }, [])
 
   useEffect(() => {
@@ -79,9 +89,11 @@ export default function App() {
       <header id="global-header" >
         <section className="navigation-elements">
           <h1>BookCircle</h1>
-          <p>Lesekreise</p>
-          <p>Bücher</p>
-          {user.admin && <button className="admin" onClick={() => {}}>Buch hinzufügen</button>}
+          <nav aria-label="Hauptnavigation">
+            {Object.entries(PAGES).map(([url, name]) =>
+              <a key={url} href={url} aria-current={page === url ? 'page' : undefined}>{name}</a>,
+            )}
+          </nav>
           {account ? (
             <button type="button" onClick={signOut}>Abmelden ({account.display_name})</button>
           ) : (
@@ -121,20 +133,15 @@ export default function App() {
       )}
 
       {authError && <p className="error" role="alert">{authError}</p>}
-      {loadError && <p className="error">Bücher konnten nicht geladen werden: {loadError}</p>}
-      <section className="hero" style={{ background: `url(${heroImage}) center / cover`}}>
-        <h2 className="hero-title">Willkommen bei BookCircle</h2>
-      </section>
-      <section>
-        <h2 className="section-title">Aktuelle Bücher</h2>
-        <section className="grid book-list">
-          {books.map((book) => (
-            <BookCard key={book.id} book={book} userId={user.id} isAdmin={user.admin} onChanged={loadBooks} />
-          ))}
-        </section>
-      </section>
-      <section className="devTools" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'fixed', bottom: 0, left: 0, right: 0, padding: '1rem 10rem', backgroundColor: '#CBC0AD', }}>
-        <span className="devTools" style={{ fontWeight: 'bold' }}> Dev-Tools</span>
+      {page === '#regale' || page === '#lesekreise' ? (
+        user.id ? (
+          page === '#regale'
+            ? <LibraryPage key={user.id} books={books} />
+            : <CirclesPage key={user.id} books={books} userId={user.id} />
+        ) : <section className="prototype-page"><p>Bitte zuerst anmelden.</p></section>
+      ) : <CatalogPage key={user.id} books={books} user={user} onChanged={loadBooks} loadError={loadError} />}
+      <section className="devTools">
+        <strong>Dev-Tools</strong>
         <span className="version">Version: {version.version}
         </span>
         <span className={`status ${dbOk === null ? '' : dbOk ? 'ok' : 'bad'}`}>

@@ -23,10 +23,12 @@ class SqlThreads:
     ):
         # Kreuzprodukt vergleicht Seitenanteile ohne Rundung. bigint vermeidet int-Überläufe.
         query = """
-            SELECT t.id, t.book_id, t.title, t.page, t.total_pages,
+            SELECT t.id, t.book_id, t.title, t.page, t.total_pages, t.author_id,
+                   author.display_name AS author_name,
                    p.page AS reader_page, p.total_pages AS reader_total
             FROM discussion.threads t
             JOIN discussion.reader_progress p ON p.book_id = t.book_id AND p.user_id = :user_id
+            LEFT JOIN identity.users author ON author.id = t.author_id
             WHERE t.circle_id = :circle_id
               AND p.page::bigint * t.total_pages >= t.page::bigint * p.total_pages
         """
@@ -36,20 +38,26 @@ class SqlThreads:
             params["thread_id"] = thread_id
         return self._session.execute(text(query + " ORDER BY t.created_at, t.id"), params)
 
-    def posts(self, thread_id: UUID) -> list[Post]:
+    def posts(self, thread_id: UUID) -> list[dict]:
         rows = self._session.execute(
-            text("""SELECT id, author_id, text, created_at FROM discussion.posts
-                    WHERE thread_id = :id ORDER BY created_at, id"""),
+            text("""SELECT p.id, p.author_id, p.text, p.created_at, author.display_name AS author_name
+                    FROM discussion.posts p LEFT JOIN identity.users author ON author.id = p.author_id
+                    WHERE p.thread_id = :id ORDER BY p.created_at, p.id"""),
             {"id": thread_id},
         )
-        return [Post(row.id, row.author_id, row.text, row.created_at) for row in rows]
+        return [dict(row) for row in rows.mappings()]
 
-    def add_thread(self, thread: DiscussionThread, page: int, total_pages: int) -> None:
+    def author_name(self, user_id: UUID) -> str | None:
+        return self._session.execute(
+            text("SELECT display_name FROM identity.users WHERE id = :id"), {"id": user_id}
+        ).scalar_one_or_none()
+
+    def add_thread(self, thread: DiscussionThread, page: int, total_pages: int, author_id: UUID) -> None:
         self._session.execute(
-            text("""INSERT INTO discussion.threads (id, circle_id, book_id, title, page, total_pages)
-                    VALUES (:id, :circle, :book, :title, :page, :total)"""),
+            text("""INSERT INTO discussion.threads (id, circle_id, book_id, title, page, total_pages, author_id)
+                    VALUES (:id, :circle, :book, :title, :page, :total, :author)"""),
             {"id": thread.id, "circle": thread.circle_id, "book": thread.book_id,
-             "title": thread.title, "page": page, "total": total_pages},
+             "title": thread.title, "page": page, "total": total_pages, "author": author_id},
         )
 
     def add_post(self, thread_id: UUID, post: Post) -> None:

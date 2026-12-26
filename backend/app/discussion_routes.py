@@ -1,3 +1,4 @@
+from dataclasses import asdict
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
@@ -36,15 +37,22 @@ def _visible_thread(repository, circle_id, user_id, thread_id):
     return row
 
 
-def _thread_summary(thread_id, title, page, total_pages):
-    return {"id": thread_id, "title": title, "page": page, "total_pages": total_pages}
+def _thread_summary(thread_id, title, page, total_pages, author_id, author_name):
+    return {
+        "id": thread_id, "title": title, "page": page, "total_pages": total_pages,
+        "author_id": author_id, "author_name": author_name,
+    }
+
+
+def _stored_thread_summary(row):
+    return _thread_summary(row.id, row.title, row.page, row.total_pages, row.author_id, row.author_name)
 
 
 @router.get("")
 def list_threads(circle_id: UUID, user_id: DevUser, session: DatabaseSession):
     _member_circle(session, circle_id, user_id)
     return [
-        _thread_summary(row.id, row.title, row.page, row.total_pages)
+        _stored_thread_summary(row)
         for row in SqlThreads(session).visible(circle_id, user_id)
     ]
 
@@ -61,8 +69,8 @@ def create_thread(circle_id: UUID, data: ThreadInput, user_id: DevUser, session:
         circle_id, circle.book_id, max(1, to_position(data.page, total_pages)),
         data.title, max(1, to_position(reader_page, total_pages)),
     )
-    repository.add_thread(thread, data.page, total_pages)
-    return _thread_summary(thread.id, thread.title, data.page, total_pages)
+    repository.add_thread(thread, data.page, total_pages, user_id)
+    return _thread_summary(thread.id, thread.title, data.page, total_pages, user_id, repository.author_name(user_id))
 
 
 @router.get("/{thread_id}")
@@ -70,7 +78,7 @@ def get_thread(circle_id: UUID, thread_id: UUID, user_id: DevUser, session: Data
     _member_circle(session, circle_id, user_id)
     repository = SqlThreads(session)
     row = _visible_thread(repository, circle_id, user_id, thread_id)
-    return {**_thread_summary(row.id, row.title, row.page, row.total_pages), "posts": repository.posts(row.id)}
+    return {**_stored_thread_summary(row), "posts": repository.posts(row.id)}
 
 
 @router.post("/{thread_id}/posts", status_code=201)
@@ -81,4 +89,4 @@ def create_post(circle_id: UUID, thread_id: UUID, data: PostInput, user_id: DevU
     thread = DiscussionThread(row.id, circle_id, row.book_id, max(1, to_position(row.page, row.total_pages)), row.title)
     post = thread.add_post(user_id, data.text, max(1, to_position(row.reader_page, row.reader_total)))
     repository.add_post(thread.id, post)
-    return post
+    return {**asdict(post), "author_name": repository.author_name(user_id)}

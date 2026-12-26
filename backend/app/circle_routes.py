@@ -79,6 +79,10 @@ def get_circle(circle_id: UUID, user_id: DevUser, session: DatabaseSession):
         raise HTTPException(403, "Nur Mitglieder können den Lesekreis einsehen")
 
     snapshots = repository.progress_snapshots(circle)
+    members = session.execute(
+        text("SELECT id, display_name FROM identity.users WHERE id = ANY(:ids)"),
+        {"ids": list(circle.memberships)},
+    )
     service = CircleProgressService()
     today = date.today()
     return {
@@ -86,6 +90,7 @@ def get_circle(circle_id: UUID, user_id: DevUser, session: DatabaseSession):
         "reading_plan": circle.reading_plan,
         "target_percent": circle.reading_plan.target_percent(today) if circle.reading_plan else None,
         "member_progress": service.group_progress(circle, snapshots),
+        "member_names": {member.id: member.display_name for member in members},
         "members_behind": service.members_behind(circle, snapshots, today),
     }
 
