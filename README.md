@@ -178,6 +178,17 @@ Die nummerierten SQL-Dateien unter `db/migrations/` laufen in Dateinamenreihenfo
 führt offene Migrationen und ihre Einträge in einer gemeinsamen Transaktion aus.
 Die erste Migration legt die Sitzungstabelle auch auf bestehenden Volumes an.
 
+### Katalog-Testdaten ergänzen
+
+Für mehr Auswahl im Katalog kann `db/init/05_catalog_examples.sql` auch auf ein
+bestehendes lokales Volume angewendet werden. Die Datei enthält zwanzig zusätzliche
+Werke mit Beispielausgaben. Ein erneuter Lauf erzeugt keine Duplikate.
+
+```powershell
+Get-Content -Raw db/init/05_catalog_examples.sql |
+    docker compose exec -T db psql -U bookcircle -d bookcircle -v ON_ERROR_STOP=1 --single-transaction
+```
+
 ### Testdaten zurücksetzen
 
 Die Skripte in `db/init/` laufen nur bei einem leeren Volume. Für einen bewusst
