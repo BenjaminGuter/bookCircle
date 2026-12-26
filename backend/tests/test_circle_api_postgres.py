@@ -246,6 +246,49 @@ def test_registration_session_role_and_logout(postgres_client, monkeypatch):
     assert api.get("/circles").status_code == 401
 
 
+def test_catalog_and_private_shelves(postgres_client):
+    api, db = postgres_client
+    title = "Prüfbuch Katalog"
+    edition = {"page_count": 120, "format": "paperback", "isbn": "9780000000000"}
+    data = {"title": title, "authors": ["Prüfautorin"], "edition": edition}
+    db.execute(text("UPDATE identity.users SET role = 'reader' WHERE id = :id"), {"id": BEN["X-User-Id"]})
+    assert api.post("/books", headers=BEN, json=data).status_code == 403
+    created = api.post("/books", headers=JANA, json=data)
+    assert created.status_code == 201
+    book_id, edition_id = created.json()["id"], created.json()["edition_id"]
+    assert api.post("/books", headers=JANA, json=data).status_code == 409
+    assert api.put(f"/books/{book_id}", headers=JANA, json={**data, "title": title + " neu"}).status_code == 200
+    assert api.post(f"/books/{book_id}/editions", headers=JANA,
+                    json={"page_count": 180, "format": "hardcover"}).status_code == 201
+    assert api.put(f"/books/{book_id}/editions/{edition_id}", headers=JANA,
+                   json={**edition, "publisher": "Prüfverlag"}).status_code == 200
+    [book] = api.get("/books", params={"q": "PRÜFAUTORIN", "format": "hardcover"}).json()
+    assert book["title"] == title + " neu"
+    assert book["editions"][0]["publisher"] == "Prüfverlag"
+    assert api.get("/books", params={"q": "Prüfautorin", "format": "ebook"}).json() == []
+
+    created = api.post("/shelves", headers=BEN, json={"name": "  Testregal  "})
+    assert created.status_code == 201
+    shelf = created.json()
+    assert shelf["name"] == "Testregal"
+    assert api.post("/shelves", headers=BEN, json={"name": "Testregal"}).status_code == 409
+    assert shelf in api.get("/shelves", headers=BEN).json()
+    path = f"/shelves/{shelf['id']}"
+    entry = f"{path}/books/{book_id}"
+    assert api.get(path, headers=JANA).status_code == 404
+    assert api.put(entry, headers=JANA, json={"status": "reading"}).status_code == 404
+    assert api.put(entry, headers=BEN, json={}).status_code == 204
+    assert api.put(entry, headers=BEN, json={"status": "reading"}).status_code == 204
+    [book_entry] = api.get(path, headers=BEN).json()["entries"]
+    assert book_entry["status"] == "reading"
+    finished = api.put(f"/editions/{edition_id}/progress", headers=BEN, json={"page": 120})
+    assert finished.json()["just_finished"] is True
+    assert api.get(path, headers=BEN).json()["entries"][0]["status"] == "read"
+    assert api.delete(entry, headers=JANA).status_code == 404
+    assert api.delete(entry, headers=BEN).status_code == 204
+    assert api.get(path, headers=BEN).json()["entries"] == []
+
+
 def test_seed_accounts_can_log_in_as_admins(postgres_client, monkeypatch):
     api, db = postgres_client
     api.base_url = "https://testserver"

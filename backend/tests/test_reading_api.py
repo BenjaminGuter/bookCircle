@@ -20,6 +20,7 @@ def test_progress_update_projects_position_and_reports_completion(monkeypatch):
         Mock(**{"one_or_none.return_value": None}),
         None,
         None,
+        None,
     ]
     monkeypatch.setitem(app.dependency_overrides, get_session, lambda: session)
 
@@ -33,12 +34,13 @@ def test_progress_update_projects_position_and_reports_completion(monkeypatch):
     assert response.json() == {
         "page": 300, "total_pages": 300, "percentage": 100, "just_finished": True
     }
-    save_progress, save_projection = session.execute.call_args_list[-2:]
+    save_progress, save_projection, mark_shelves = session.execute.call_args_list[-3:]
     assert "INSERT INTO reading.progress" in str(save_progress.args[0])
     assert "INSERT INTO discussion.reader_progress" in str(save_projection.args[0])
     assert save_projection.args[1] == {
         "user_id": user_id, "book_id": book_id, "page": 300, "total_pages": 300
     }
+    assert "UPDATE library.shelf_entries" in str(mark_shelves.args[0])
 
 
 def test_progress_update_requires_dev_user(monkeypatch):
