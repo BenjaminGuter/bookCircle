@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.discussion.infrastructure.sql_reader_progress import SqlReaderProgress
+from app.library.infrastructure.sql_shelves import SqlShelves
 from app.reading.application.update_progress import UpdateReadingProgress
 from app.reading.domain.progress import BookFinished, ReadingProgressChanged
 from app.reading.infrastructure.sql_edition_lookup import SqlEditionLookup
@@ -59,6 +60,7 @@ def update_progress(
         if isinstance(event, ReadingProgressChanged):
             projection.save(event.user_id, event.book_id, event.page, event.total_pages)
         elif isinstance(event, BookFinished):
+            SqlShelves(session).mark_finished(event.user_id, event.book_id)
             just_finished = True
 
     service = UpdateReadingProgress(

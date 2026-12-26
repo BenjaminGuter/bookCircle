@@ -1,4 +1,4 @@
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -9,21 +9,24 @@ from app.catalog.domain.edition import Edition, EditionFormat
 
 
 class SqlBookRepository:
-    """get/get_by_edition/add/save. search(query, filters) kommt später dazu."""
+    """Persistiert Buch-Aggregate und liefert die Katalogübersicht."""
 
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: Session, *, lock: bool = False) -> None:
         self._s = session
+        self._lock = lock
 
     def get(self, book_id: UUID) -> Book | None:
         row = self._s.execute(
-            text("SELECT id, title FROM catalog.books WHERE id = :id"), {"id": book_id}
+            text("SELECT id, title FROM catalog.books WHERE id = :id" + (" FOR UPDATE" if self._lock else "")),
+            {"id": book_id},
         ).one_or_none()
         return self._build(row)
 
     def get_by_edition(self, edition_id: UUID) -> Book | None:
         row = self._s.execute(
             text("""SELECT b.id, b.title FROM catalog.books b
-                    JOIN catalog.editions e ON e.book_id = b.id WHERE e.id = :id"""),
+                    JOIN catalog.editions e ON e.book_id = b.id WHERE e.id = :id"""
+                 + (" FOR UPDATE OF b" if self._lock else "")),
             {"id": edition_id},
         ).one_or_none()
         return self._build(row)
@@ -51,7 +54,7 @@ class SqlBookRepository:
             ],
         )
 
-    def list_overview(self) -> list[dict]:
+    def list_overview(self, query: str = "", edition_format: EditionFormat | None = None) -> list[dict]:
         """Read-Seite für die Buchliste (Lesemodell, kein Aggregate): Werke mit Autorennamen und Ausgaben."""
         rows = self._s.execute(
             text("""SELECT b.id, b.title,
@@ -66,12 +69,37 @@ class SqlBookRepository:
                                     ORDER BY e.page_count, e.id)
                                 FROM catalog.editions e WHERE e.book_id = b.id), '[]'::json) AS editions
                     FROM catalog.books b
-                    ORDER BY lower(b.title)""")
+                    WHERE (:query = '' OR strpos(lower(b.title), lower(:query)) > 0 OR EXISTS (
+                        SELECT 1 FROM catalog.book_authors ba JOIN catalog.authors a ON a.id = ba.author_id
+                        WHERE ba.book_id = b.id AND strpos(lower(a.name), lower(:query)) > 0
+                    ))
+                    AND (:format = '' OR EXISTS (
+                        SELECT 1 FROM catalog.editions e
+                        WHERE e.book_id = b.id AND e.format::text = :format
+                    ))
+                    ORDER BY lower(b.title), b.id"""),
+            {"query": query, "format": edition_format.value if edition_format else ""},
         ).all()
         return [
             {"id": r.id, "title": r.title, "authors": list(r.authors), "editions": r.editions}
             for r in rows
         ]
+
+    def author_ids(self, names: list[str]) -> list[UUID]:
+        ids = []
+        for name in names:
+            author_id = self._s.execute(
+                text("SELECT id FROM catalog.authors WHERE name = :name ORDER BY id LIMIT 1"),
+                {"name": name},
+            ).scalar_one_or_none()
+            if author_id is None:
+                author_id = uuid4()
+                self._s.execute(
+                    text("INSERT INTO catalog.authors (id, name) VALUES (:id, :name)"),
+                    {"id": author_id, "name": name},
+                )
+            ids.append(author_id)
+        return ids
 
     def add(self, book: Book) -> None:
         self._s.execute(

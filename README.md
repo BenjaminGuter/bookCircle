@@ -130,6 +130,28 @@ Der Zugriff setzt eine Mitgliedschaft und für jeden Thread den nötigen Lesesta
 Die Abfrage vergleicht Seitenanteile ohne Rundung. Gesperrte Threads fehlen in der Liste
 und liefern bei einem direkten Lese- oder Schreibzugriff `404`.
 
+## Katalogpflege und persönliche Regale
+
+Unter `catalog` und `library` in Swagger stehen die folgenden Endpunkte.
+Für Schreibzugriffe mit Sitzungscookie gilt der Header aus dem Abschnitt zur Anmeldung.
+
+| Anfrage | Funktion |
+| --- | --- |
+| `GET /books?q=doyle&format=hardcover` | Im Titel und in Autorennamen suchen und Werke mit einem passenden Ausgabeformat filtern |
+| `POST /books` | Als Admin ein Werk mit `title`, `authors` und erster `edition` anlegen |
+| `PUT /books/{book_id}` | Als Admin Titel und Autoren bearbeiten |
+| `POST /books/{book_id}/editions` | Als Admin eine weitere Ausgabe hinzufügen |
+| `PUT /books/{book_id}/editions/{edition_id}` | Als Admin die Metadaten einer Ausgabe bearbeiten |
+| `GET /shelves` und `POST /shelves` | Eigene Regale auflisten und ein Regal mit `name` anlegen |
+| `GET /shelves/{shelf_id}` | Eigenes Regal mit Einträgen laden |
+| `PUT /shelves/{shelf_id}/books/{book_id}` | Ein Werk ins eigene Regal legen oder seinen Status aktualisieren |
+| `DELETE /shelves/{shelf_id}/books/{book_id}` | Ein Werk aus dem eigenen Regal entfernen |
+
+Der Formatfilter prüft, ob das Werk eine entsprechende Ausgabe besitzt. Die Antwort
+enthält weiterhin alle Ausgaben des gefundenen Werks. Regal-Einträge unterstützen
+`want_to_read`, `reading` und `read`. Beim Abschluss eines Buchs setzt das Backend
+dessen vorhandene Einträge in den Regalen der angemeldeten Person auf `read`.
+
 ## Datenbank
 
 ### Schema aktualisieren
@@ -474,7 +496,7 @@ anschließend auf.
 | `test_discussion.py`   | Threads, Beiträge, Spoiler-Schutz                                      |
 | `test_book_position.py`| Umrechnung Seite ↔ Promille                                            |
 | `test_architecture.py` | keine Import-Zyklen, Contexts unabhängig, Domain ohne Frameworks       |
-| `test_circle_api_postgres.py` | Lesekreis-Ablauf, parallele Beitritte, Spoiler-Schutz, Anmeldung und wiederholbare Migrationen gegen PostgreSQL |
+| `test_circle_api_postgres.py` | Lesekreise, parallele Beitritte, Spoiler-Schutz, Anmeldung, Migrationen, Katalogpflege und Regale gegen PostgreSQL |
 
 Die Coverage wird mit `pytest-cov` gemessen (Einstellungen in `backend/.coveragerc`). Liegt sie unter 80 %, schlägt der Testlauf fehl.
 
