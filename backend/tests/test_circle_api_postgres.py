@@ -134,6 +134,7 @@ def test_circle_lifecycle_and_progress_projection(postgres_client):
 
     detail = api.get(path, headers=BEN).json()
     assert detail["member_progress"][BEN["X-User-Id"]] == 23
+    assert detail["member_names"] == {JANA["X-User-Id"]: "Jana", BEN["X-User-Id"]: "Ben"}
     assert detail["target_percent"] == 100
     assert BEN["X-User-Id"] in detail["members_behind"]
     row = db.execute(
@@ -161,8 +162,10 @@ def test_discussion_visibility_and_creation(postgres_client):
     assert visible.status_code == 200
     [first] = visible.json()
     assert first["title"] == "Der Fluch der Baskervilles"
+    assert first["author_name"] is None
     detail = api.get(f"{threads}/{first['id']}", headers=BEN)
     assert len(detail.json()["posts"]) == 2
+    assert {post["author_name"] for post in detail.json()["posts"]} == {"Jana", "Ben"}
     assert api.get(hidden, headers=BEN).status_code == 404
     assert api.post(f"{hidden}/posts", headers=BEN, json={"text": "Test"}).status_code == 404
     assert api.post(threads, headers=BEN, json={"title": "Zu früh", "page": 61}).status_code == 422
@@ -170,11 +173,13 @@ def test_discussion_visibility_and_creation(postgres_client):
     created = api.post(threads, headers=BEN, json={"title": "  Bei Seite 60  ", "page": 60})
     assert created.status_code == 201
     assert created.json()["title"] == "Bei Seite 60"
+    assert created.json()["author_name"] == "Ben"
     thread = f"{threads}/{created.json()['id']}"
     assert api.post(f"{thread}/posts", headers=JANA, json={"text": "  "}).status_code == 422
     reply = api.post(f"{thread}/posts", headers=JANA, json={"text": "  Ein Beitrag  "})
     assert reply.status_code == 201
     assert reply.json()["text"] == "Ein Beitrag"
+    assert reply.json()["author_name"] == "Jana"
     assert api.get(thread, headers=BEN).json()["posts"] == [reply.json()]
 
     # Beide Anteile liegen in derselben Promille-Stufe. Der frühere bleibt gesperrt.

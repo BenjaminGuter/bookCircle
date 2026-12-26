@@ -36,3 +36,11 @@ export async function request(path, options = {}) {
   if (res.status === 204) return null
   return res.json()
 }
+
+export function writeJson(path, method, data) {
+  return request(path, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  })
+}

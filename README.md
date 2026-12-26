@@ -132,6 +132,18 @@ und liefern bei einem direkten Lese- oder Schreibzugriff `404`.
 
 ## Katalogpflege und persönliche Regale
 
+Im React-Prototyp öffnen die Navigationseinträge „Bücher“, „Meine Regale“ und
+„Lesekreise“ jeweils eine eigene Seite. Im Katalog sind Suche und Formatfilter
+direkt sichtbar. Admins können das Formular „Katalog bearbeiten“ öffnen.
+Die Regalseite zeigt eigene Listen und deren Lesestatus. Die Lesekreisseite
+unterstützt Gründung, Beitritt per Kreis-ID, Leseplan und Diskussionen im Kreis.
+
+Für einen kurzen Test zunächst als Ben anmelden, ein Buch in ein Regal legen
+und einen Lesekreis zu „Der Hund von Baskerville“ gründen. Als Ben lässt sich
+an einer bereits gelesenen Seite ein Thread eröffnen. Die Kreis-ID steht im
+Detail des Kreises. Maxi kann mit dieser ID und eigener Ausgabe beitreten.
+Ob der Thread sichtbar ist, richtet sich nach Maxis Lesefortschritt.
+
 Unter `catalog` und `library` in Swagger stehen die folgenden Endpunkte.
 Für Schreibzugriffe mit Sitzungscookie gilt der Header aus dem Abschnitt zur Anmeldung.
 
