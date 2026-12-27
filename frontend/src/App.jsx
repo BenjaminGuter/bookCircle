@@ -1,22 +1,30 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Alert, Button, Dialog, Paper } from '@mui/material'
 import { getHealth, listBooks } from './api/books'
 import { setDevUser } from './api/client'
 import { getSession, logout } from './api/auth'
 import version from '../package.json'
 import Login from './components/login.jsx'
+import AppHeader from './components/AppHeader'
 import CatalogPage from './pages/CatalogPage'
 import LibraryPage from './pages/LibraryPage'
 import CirclesPage from './pages/CirclesPage'
 
-const PAGES = { '#buecher': 'Bücher', '#regale': 'Meine Regale', '#lesekreise': 'Lesekreise' }
-
-// NUR FÜR DIE ENTWICKLUNG: Test-Nutzer aus db/init/02_seed.sql, bis es ein echtes Login gibt.
+// Seed-Konten für den optionalen Dev-Modus.
 const DEV_USERS = [
   { id: '', label: 'Nicht angemeldet', admin: false },
   { id: '11111111-1111-1111-1111-111111111111', label: 'Jana (Admin)', admin: true },
   { id: '22222222-2222-2222-2222-222222222222', label: 'Ben (Admin)', admin: true },
   { id: '33333333-3333-3333-3333-333333333333', label: 'Maxi (Admin)', admin: true },
 ]
+
+function currentPage() {
+  const { pathname, hash } = window.location
+  const path = pathname === '/' && /^#(buecher|regale|lesekreise)$/.test(hash)
+    ? `/${hash.slice(1)}`
+    : pathname.replace(/\/$/, '')
+  return ['/regale', '/lesekreise'].includes(path) ? path : '/buecher'
+}
 
 export default function App() {
   const [books, setBooks] = useState([])
@@ -27,7 +35,7 @@ export default function App() {
   const [devAuth, setDevAuth] = useState(false)
   const [authError, setAuthError] = useState('')
   const [isLoginOpen, setIsLoginOpen] = useState(false)
-  const [page, setPage] = useState(() => window.location.hash || '#buecher')
+  const [page, setPage] = useState(currentPage)
 
   const user = account
     ? { id: account.id, admin: account.role === 'admin' }
@@ -43,22 +51,28 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    const onHashChange = () => setPage(window.location.hash || '#buecher')
-    window.addEventListener('hashchange', onHashChange)
-    return () => window.removeEventListener('hashchange', onHashChange)
+    if (window.location.pathname === '/' && /^#(buecher|regale|lesekreise)$/.test(window.location.hash)) {
+      window.history.replaceState(null, '', currentPage())
+    }
+    const onHistory = () => setPage(currentPage())
+    window.addEventListener('popstate', onHistory)
+    return () => window.removeEventListener('popstate', onHistory)
   }, [])
 
   useEffect(() => {
+    let active = true
     getSession().then(({ user, dev_auth }) => {
+      if (!active) return
       setAccount(user)
       setDevAuth(dev_auth)
-    }).catch((e) => setAuthError(e.message))
+    }).catch((e) => { if (active) setAuthError(e.message) })
     getHealth()
-      .then(() => setDbOk(true))
-      .catch(() => setDbOk(false))
+      .then(() => { if (active) setDbOk(true) })
+      .catch(() => { if (active) setDbOk(false) })
     listBooks()
-      .then(setBooks)
-      .catch((e) => setLoadError(e.message))
+      .then((data) => { if (active) setBooks(data) })
+      .catch((e) => { if (active) setLoadError(e.message) })
+    return () => { active = false }
   }, [])
 
   function changeUser(event) {
@@ -84,78 +98,48 @@ export default function App() {
     }
   }
 
-  return (
-    <main>
-      <header id="global-header" >
-        <section className="navigation-elements">
-          <h1>BookCircle</h1>
-          <nav aria-label="Hauptnavigation">
-            {Object.entries(PAGES).map(([url, name]) =>
-              <a key={url} href={url} aria-current={page === url ? 'page' : undefined}>{name}</a>,
-            )}
-          </nav>
-          {account ? (
-            <button type="button" onClick={signOut}>Abmelden ({account.display_name})</button>
-          ) : (
-            <button type="button" onClick={() => setIsLoginOpen(true)}>Login</button>
-          )}
-        </section>
-        </header>
-      {/* Login-Modal muss noch bereinigt werden. Ersteinmal rudimentäre Implementation */}
-      {isLoginOpen && (
-        <div
-          role="presentation"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) setIsLoginOpen(false)
-          }}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 1000,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: 'rgba(0, 0, 0, 0.5)',
-          }}
-        >
-          <div role="dialog" aria-modal="true" aria-label="Login" style={{ position: 'relative', backgroundColor: '#fff', padding: '2rem', borderRadius: '8px' }}>
-            <button
-              type="button"
-              aria-label="Login schließen"
-              onClick={() => setIsLoginOpen(false)}
-              style={{ position: 'absolute', top: '0.5rem', right: '0.5rem' }}
-            >
-              X
-            </button>
-            <Login onLogin={signedIn} />
-          </div>
-        </div>
-      )}
+  function navigate(url) {
+    if (window.location.pathname !== url) window.history.pushState(null, '', url)
+    setPage(url)
+    window.scrollTo(0, 0)
+  }
 
-      {authError && <p className="error" role="alert">{authError}</p>}
-      {page === '#regale' || page === '#lesekreise' ? (
-        user.id ? (
-          page === '#regale'
-            ? <LibraryPage key={user.id} books={books} />
-            : <CirclesPage key={user.id} books={books} userId={user.id} />
-        ) : <section className="prototype-page"><p>Bitte zuerst anmelden.</p></section>
-      ) : <CatalogPage key={user.id} books={books} user={user} onChanged={loadBooks} loadError={loadError} />}
-      <section className="devTools">
-        <strong>Dev-Tools</strong>
-        <span className="version">Version: {version.version}
-        </span>
-        <span className={`status ${dbOk === null ? '' : dbOk ? 'ok' : 'bad'}`}>
-          {dbOk === null ? 'Backend prüfen …' : dbOk ? 'Backend verbunden' : 'Backend nicht erreichbar'}
-        </span>
-        {devAuth && !account && <label className="user">
-          Dev-Nutzer:
-          <select value={userId} onChange={changeUser}>
-            {DEV_USERS.map((u) => (
-              <option key={u.id} value={u.id}>{u.label}</option>
-            ))}
-          </select>
-        </label>}
-      </section>
-    </main>
+  return (
+    <>
+      <AppHeader page={page} account={account} onLogin={() => setIsLoginOpen(true)} onLogout={signOut} onNavigate={navigate} />
+      <Dialog open={isLoginOpen} onClose={() => setIsLoginOpen(false)} aria-labelledby="account-dialog-title" fullWidth maxWidth="xs">
+        <Login onLogin={signedIn} onClose={() => setIsLoginOpen(false)} />
+      </Dialog>
+      <main>
+        {authError && <Alert severity="error" className="app-alert">{authError}</Alert>}
+        {page === '/regale' || page === '/lesekreise' ? (
+          user.id ? (
+            page === '/regale'
+              ? <LibraryPage key={user.id} books={books} />
+              : <CirclesPage key={user.id} books={books} userId={user.id} />
+          ) : (
+            <section className="content-page">
+              <Paper className="empty-panel" variant="outlined">
+                <h1>{page === '/regale' ? 'Meine Regale' : 'Lesekreise'}</h1>
+                <p>Melde dich an, um diesen Bereich zu öffnen.</p>
+                <Button variant="contained" onClick={() => setIsLoginOpen(true)}>Jetzt anmelden</Button>
+              </Paper>
+            </section>
+          )
+        ) : <CatalogPage key={user.id} books={books} user={user} onChanged={loadBooks} loadError={loadError} />}
+      </main>
+      <footer className="app-footer">
+        <span>BookCircle · {version.version}</span>
+        {dbOk === false && <span role="status">Backend nicht erreichbar</span>}
+        {devAuth && !account && (
+          <label>
+            Dev-Nutzer
+            <select value={userId} onChange={changeUser}>
+              {DEV_USERS.map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}
+            </select>
+          </label>
+        )}
+      </footer>
+    </>
   )
 }

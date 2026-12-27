@@ -1,10 +1,10 @@
 from dataclasses import asdict
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from app.circle_routes import DatabaseSession, DevUser, _load_circle
+from app.circle_routes import DatabaseSession, DevUser, _load_circle, _owner_circle
 from app.circles.infrastructure.sql_circle_repository import SqlReadingCircleRepository
 from app.discussion.domain.thread import DiscussionThread
 from app.discussion.infrastructure.sql_threads import SqlThreads
@@ -37,15 +37,16 @@ def _visible_thread(repository, circle_id, user_id, thread_id):
     return row
 
 
-def _thread_summary(thread_id, title, page, total_pages, author_id, author_name):
+def _thread_summary(thread_id, title, page, total_pages, author_id, author_name, is_closed=False):
     return {
         "id": thread_id, "title": title, "page": page, "total_pages": total_pages,
         "author_id": author_id, "author_name": author_name,
+        "is_closed": is_closed,
     }
 
 
 def _stored_thread_summary(row):
-    return _thread_summary(row.id, row.title, row.page, row.total_pages, row.author_id, row.author_name)
+    return _thread_summary(row.id, row.title, row.page, row.total_pages, row.author_id, row.author_name, row.is_closed)
 
 
 @router.get("")
@@ -86,7 +87,25 @@ def create_post(circle_id: UUID, thread_id: UUID, data: PostInput, user_id: DevU
     _member_circle(session, circle_id, user_id, lock=True)
     repository = SqlThreads(session)
     row = _visible_thread(repository, circle_id, user_id, thread_id)
+    if row.is_closed:
+        raise HTTPException(409, "Diese Diskussion ist geschlossen")
     thread = DiscussionThread(row.id, circle_id, row.book_id, max(1, to_position(row.page, row.total_pages)), row.title)
     post = thread.add_post(user_id, data.text, max(1, to_position(row.reader_page, row.reader_total)))
     repository.add_post(thread.id, post)
     return {**asdict(post), "author_name": repository.author_name(user_id)}
+
+
+@router.put("/{thread_id}/closure", status_code=204)
+def close_thread(circle_id: UUID, thread_id: UUID, user_id: DevUser, session: DatabaseSession):
+    _member_circle(session, circle_id, user_id, lock=True)
+    if not SqlThreads(session).close(circle_id, thread_id, user_id):
+        raise NotFoundError("Eigene Diskussion nicht gefunden")
+    return Response(status_code=204)
+
+
+@router.delete("/{thread_id}", status_code=204)
+def delete_thread(circle_id: UUID, thread_id: UUID, user_id: DevUser, session: DatabaseSession):
+    _owner_circle(SqlReadingCircleRepository(session, lock=True), circle_id, user_id)
+    if not SqlThreads(session).delete(circle_id, thread_id):
+        raise NotFoundError("Diskussion nicht gefunden")
+    return Response(status_code=204)

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Alert, Button } from '@mui/material'
 
 export default function ActionForm({ label, submitLabel, onSubmit, children }) {
   const [busy, setBusy] = useState(false)
@@ -24,9 +25,11 @@ export default function ActionForm({ label, submitLabel, onSubmit, children }) {
     <form className="prototype-form" aria-label={label} onSubmit={submit}>
       <fieldset disabled={busy}>
         {children}
-        <button type="submit">{busy ? 'Bitte warten …' : submitLabel}</button>
+        <Button type="submit" variant={children ? 'contained' : 'outlined'} disabled={busy}>
+          {busy ? 'Bitte warten …' : submitLabel}
+        </Button>
       </fieldset>
-      {error && <p className="error" role="alert">{error}</p>}
+      {error && <Alert severity="error">{error}</Alert>}
     </form>
   )
 }

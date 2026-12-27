@@ -23,7 +23,7 @@ class SqlThreads:
     ):
         # Kreuzprodukt vergleicht Seitenanteile ohne Rundung. bigint vermeidet int-Überläufe.
         query = """
-            SELECT t.id, t.book_id, t.title, t.page, t.total_pages, t.author_id,
+            SELECT t.id, t.book_id, t.title, t.page, t.total_pages, t.author_id, t.is_closed,
                    author.display_name AS author_name,
                    p.page AS reader_page, p.total_pages AS reader_total
             FROM discussion.threads t
@@ -67,3 +67,17 @@ class SqlThreads:
             {"id": post.id, "thread": thread_id, "author": post.author_id,
              "text": post.text, "created": post.created_at},
         )
+
+    def close(self, circle_id: UUID, thread_id: UUID, author_id: UUID) -> bool:
+        return self._session.execute(
+            text("""UPDATE discussion.threads SET is_closed = true
+                    WHERE id = :id AND circle_id = :circle AND author_id = :author
+                    RETURNING id"""),
+            {"id": thread_id, "circle": circle_id, "author": author_id},
+        ).scalar_one_or_none() is not None
+
+    def delete(self, circle_id: UUID, thread_id: UUID) -> bool:
+        return self._session.execute(
+            text("DELETE FROM discussion.threads WHERE id = :id AND circle_id = :circle RETURNING id"),
+            {"id": thread_id, "circle": circle_id},
+        ).scalar_one_or_none() is not None

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Alert, Button, LinearProgress } from '@mui/material'
 import { getProgress, updateProgress } from '../api/reading'
 
 export default function ReadingProgress({ editionId }) {
@@ -48,8 +49,8 @@ export default function ReadingProgress({ editionId }) {
 
   if (!progress) {
     return error
-      ? <p className="error" role="alert">{error}</p>
-      : <p className="meta" role="status">Lesefortschritt wird geladen …</p>
+      ? <Alert severity="error">{error}</Alert>
+      : <LinearProgress aria-label="Lesefortschritt wird geladen" />
   }
 
   return (
@@ -62,7 +63,7 @@ export default function ReadingProgress({ editionId }) {
         />
       </label>
       <p className="meta">Seite {progress.page} von {progress.total_pages} · {progress.percentage} %</p>
-      <progress aria-label="Gespeicherter Lesefortschritt" value={progress.page} max={progress.total_pages} />
+      <LinearProgress aria-label="Gespeicherter Lesefortschritt" variant="determinate" value={progress.percentage} />
       <label>
         <input
           type="checkbox" checked={correction} disabled={busy}
@@ -70,9 +71,9 @@ export default function ReadingProgress({ editionId }) {
         />
         Fortschritt korrigieren
       </label>
-      <button type="submit" disabled={busy}>{busy ? 'Speichert …' : 'Speichern'}</button>
-      {error && <p className="error" role="alert">{error}</p>}
-      {message && <p className="reading-feedback" role="status">{message}</p>}
+      <Button type="submit" variant="contained" disabled={busy}>{busy ? 'Speichert …' : 'Speichern'}</Button>
+      {error && <Alert severity="error">{error}</Alert>}
+      {message && <Alert severity="success" role="status">{message}</Alert>}
     </form>
   )
 }
