@@ -2,12 +2,13 @@ from datetime import date
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.circles.application.join_circle import JoinCircle
+from app.catalog.infrastructure.sql_book_repository import SqlBookRepository
 from app.circles.domain.circle import ReadingCircle, ReadingPlan
 from app.circles.domain.service import CircleProgressService
 from app.circles.infrastructure.sql_circle_repository import SqlReadingCircleRepository
@@ -27,6 +28,11 @@ DatabaseSession = Annotated[Session, Depends(get_session, scope="function")]
 class CircleCreate(BaseModel):
     name: str
     book_id: UUID
+    is_open: bool = True
+
+
+class CircleVisibility(BaseModel):
+    is_open: bool
 
 
 class CircleJoin(BaseModel):
@@ -44,6 +50,7 @@ def _summary(circle: ReadingCircle) -> dict:
         "name": circle.name,
         "book_id": circle.book_id,
         "owner_id": circle.owner_id,
+        "is_open": circle.is_open,
     }
 
 
@@ -61,7 +68,7 @@ def create_circle(data: CircleCreate, user_id: DevUser, session: DatabaseSession
     ).scalar_one_or_none()
     if exists is None:
         raise NotFoundError("Buch nicht gefunden")
-    circle = ReadingCircle.found(data.name.strip(), user_id, data.book_id)
+    circle = ReadingCircle.found(data.name.strip(), user_id, data.book_id, is_open=data.is_open)
     SqlReadingCircleRepository(session).add(circle)
     return _summary(circle)
 
@@ -69,6 +76,34 @@ def create_circle(data: CircleCreate, user_id: DevUser, session: DatabaseSession
 @router.get("")
 def list_circles(user_id: DevUser, session: DatabaseSession):
     return [_summary(circle) for circle in SqlReadingCircleRepository(session).list_by_member(user_id)]
+
+
+@router.get("/discover")
+def discover_circles(_: DevUser, session: DatabaseSession, q: Annotated[str, Query(max_length=200)] = ""):
+    return [dict(row) for row in SqlReadingCircleRepository(session).discover(q.strip())]
+
+
+@router.get("/{circle_id}/join-options")
+def join_options(circle_id: UUID, user_id: DevUser, session: DatabaseSession):
+    circle = _load_circle(SqlReadingCircleRepository(session), circle_id)
+    book = SqlBookRepository(session).get(circle.book_id)
+    if book is None:
+        raise NotFoundError("Buch nicht gefunden")
+    return {
+        "id": circle.id, "name": circle.name, "book_title": book.title,
+        "already_member": user_id in circle.memberships,
+        "editions": [
+            {"id": edition.id, "format": edition.format, "page_count": edition.page_count}
+            for edition in book.editions
+        ],
+    }
+
+
+def _owner_circle(repository: SqlReadingCircleRepository, circle_id: UUID, user_id: UUID) -> ReadingCircle:
+    circle = _load_circle(repository, circle_id)
+    if user_id != circle.owner_id or user_id not in circle.memberships:
+        raise HTTPException(403, "Nur der Gründer darf den Lesekreis verwalten")
+    return circle
 
 
 @router.get("/{circle_id}")
@@ -121,10 +156,28 @@ def leave_circle(circle_id: UUID, user_id: DevUser, session: DatabaseSession):
 @router.put("/{circle_id}/reading-plan")
 def set_reading_plan(circle_id: UUID, data: PlanInput, user_id: DevUser, session: DatabaseSession):
     repository = SqlReadingCircleRepository(session, lock=True)
-    circle = _load_circle(repository, circle_id)
-    if user_id != circle.owner_id or user_id not in circle.memberships:
-        raise HTTPException(403, "Nur der Gründer darf den Leseplan setzen")
+    circle = _owner_circle(repository, circle_id, user_id)
     plan = ReadingPlan(data.start, data.percent_per_week)
     circle.set_reading_plan(plan, user_id)
     repository.save(circle)
     return plan
+
+
+@router.put("/{circle_id}/visibility")
+def set_visibility(circle_id: UUID, data: CircleVisibility, user_id: DevUser, session: DatabaseSession):
+    repository = SqlReadingCircleRepository(session, lock=True)
+    circle = _owner_circle(repository, circle_id, user_id)
+    circle.is_open = data.is_open
+    repository.save(circle)
+    return {"is_open": circle.is_open}
+
+
+@router.delete("/{circle_id}/memberships/{member_id}", status_code=204)
+def remove_member(circle_id: UUID, member_id: UUID, user_id: DevUser, session: DatabaseSession):
+    repository = SqlReadingCircleRepository(session, lock=True)
+    circle = _owner_circle(repository, circle_id, user_id)
+    if member_id == circle.owner_id:
+        raise HTTPException(422, "Der Gründer kann sich nicht selbst entfernen")
+    circle.leave(member_id)
+    repository.save(circle)
+    return Response(status_code=204)

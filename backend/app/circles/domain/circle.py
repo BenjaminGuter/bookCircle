@@ -35,12 +35,13 @@ class ReadingCircle:
     book_id: UUID  # das Werk: alle Ausgaben lesen im selben Kreis
     memberships: dict[UUID, Membership] = field(default_factory=dict)
     reading_plan: ReadingPlan | None = None
+    is_open: bool = True
 
     @classmethod
-    def found(cls, name: str, owner_id: UUID, book_id: UUID) -> "ReadingCircle":
+    def found(cls, name: str, owner_id: UUID, book_id: UUID, *, is_open: bool = True) -> "ReadingCircle":
         if not name.strip():
             raise DomainError("Name darf nicht leer sein")
-        circle = cls(uuid4(), name, owner_id, book_id)
+        circle = cls(uuid4(), name, owner_id, book_id, is_open=is_open)
         circle.memberships[owner_id] = Membership(owner_id)
         return circle
 

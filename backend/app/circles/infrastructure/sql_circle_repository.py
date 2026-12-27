@@ -17,23 +17,24 @@ class SqlReadingCircleRepository:
     def add(self, circle: ReadingCircle) -> None:
         self._s.execute(
             text("""INSERT INTO circles.reading_circles
-                        (id, name, owner_id, book_id, plan_start, plan_percent_per_week)
-                    VALUES (:id, :name, :owner, :book, :ps, :pp)"""),
+                        (id, name, owner_id, book_id, plan_start, plan_percent_per_week, is_open)
+                    VALUES (:id, :name, :owner, :book, :ps, :pp, :open)"""),
             {"id": circle.id, "name": circle.name, "owner": circle.owner_id,
-             "book": circle.book_id, **self._plan(circle)},
+             "book": circle.book_id, "open": circle.is_open, **self._plan(circle)},
         )
         self._sync_memberships(circle)
 
     def save(self, circle: ReadingCircle) -> None:
         self._s.execute(
             text("""UPDATE circles.reading_circles
-                    SET name = :name, plan_start = :ps, plan_percent_per_week = :pp WHERE id = :id"""),
-            {"id": circle.id, "name": circle.name, **self._plan(circle)},
+                    SET name = :name, plan_start = :ps, plan_percent_per_week = :pp, is_open = :open
+                    WHERE id = :id"""),
+            {"id": circle.id, "name": circle.name, "open": circle.is_open, **self._plan(circle)},
         )
         self._sync_memberships(circle)
 
     def get(self, circle_id: UUID) -> ReadingCircle | None:
-        query = """SELECT id, name, owner_id, book_id, plan_start, plan_percent_per_week
+        query = """SELECT id, name, owner_id, book_id, plan_start, plan_percent_per_week, is_open
                    FROM circles.reading_circles WHERE id = :id"""
         if self._lock:
             query += " FOR UPDATE"
@@ -51,7 +52,18 @@ class SqlReadingCircleRepository:
         return ReadingCircle(
             id=row.id, name=row.name, owner_id=row.owner_id, book_id=row.book_id, reading_plan=plan,
             memberships={m.user_id: Membership(m.user_id) for m in members},
+            is_open=row.is_open,
         )
+
+    def discover(self, query: str):
+        return self._s.execute(
+            text("""SELECT c.id, c.name, b.title AS book_title
+                    FROM circles.reading_circles c JOIN catalog.books b ON b.id = c.book_id
+                    WHERE c.is_open AND (strpos(lower(c.name), lower(:query)) > 0
+                        OR strpos(lower(b.title), lower(:query)) > 0)
+                    ORDER BY lower(b.title), lower(c.name), c.id LIMIT 50"""),
+            {"query": query},
+        ).mappings()
 
     def list_by_member(self, user_id: UUID) -> list[ReadingCircle]:
         ids = self._s.execute(

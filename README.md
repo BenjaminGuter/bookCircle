@@ -125,18 +125,27 @@ Verwende eine angemeldete Sitzung oder im aktivierten Entwicklungsmodus den Head
 | `POST /circles/{circle_id}/threads` | Thread mit `title` und `page` aus der aktuell gelesenen Ausgabe anlegen |
 | `GET /circles/{circle_id}/threads/{thread_id}` | Sichtbaren Thread mit Beiträgen laden |
 | `POST /circles/{circle_id}/threads/{thread_id}/posts` | Beitrag mit `text` verfassen |
+| `PUT /circles/{circle_id}/threads/{thread_id}/closure` | Eigene Diskussion für neue Beiträge schließen |
+| `DELETE /circles/{circle_id}/threads/{thread_id}` | Diskussion mit Beiträgen als Kreisleitung löschen |
 
 Der Zugriff setzt eine Mitgliedschaft und für jeden Thread den nötigen Lesestand voraus.
 Die Abfrage vergleicht Seitenanteile ohne Rundung. Gesperrte Threads fehlen in der Liste
 und liefern bei einem direkten Lese- oder Schreibzugriff `404`.
+Geschlossene Diskussionen bleiben entsprechend dem Lesestand lesbar.
+Bei älteren Threads ohne gespeicherte Autor-ID erscheint „Unbekannt“.
 
 ## Katalogpflege und persönliche Regale
 
-Im React-Prototyp öffnen die Navigationseinträge „Bücher“, „Meine Regale“ und
+In der React-Oberfläche öffnen die Navigationseinträge „Bücher“, „Meine Regale“ und
 „Lesekreise“ jeweils eine eigene Seite. Im Katalog sind Suche und Formatfilter
 direkt sichtbar. Admins können das Formular „Katalog bearbeiten“ öffnen.
 Die Regalseite zeigt eigene Listen und deren Lesestatus. Die Lesekreisseite
-unterstützt Gründung, Beitritt per Kreis-ID, Leseplan und Diskussionen im Kreis.
+unterstützt Gründung, Beitritt per Kreis-ID oder Suche nach Kreisname und Buchtitel,
+Leseplan und Diskussionen im Kreis. Die Suche zeigt offene Kreise. Geschlossene
+Kreise bleiben per Kreis-ID beitretbar. Im zweiten Schritt stehen die Ausgaben
+des Kreis-Buchs zur Auswahl. Die Kreisleitung kann die Sichtbarkeit ändern und
+Mitglieder entfernen. Entfernte Mitglieder können mit der Kreis-ID erneut beitreten.
+Die drei Seiten sind direkt unter `/buecher`, `/regale` und `/lesekreise` erreichbar.
 
 Für einen kurzen Test zunächst als Ben anmelden, ein Buch in ein Regal legen
 und einen Lesekreis zu „Der Hund von Baskerville“ gründen. Als Ben lässt sich

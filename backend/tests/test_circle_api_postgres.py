@@ -152,6 +152,51 @@ def test_circle_lifecycle_and_progress_projection(postgres_client):
     assert api.get(path, headers=BEN).status_code == 403
 
 
+def test_circle_discovery_join_and_moderation(postgres_client):
+    api, db = postgres_client
+    created = api.post("/circles", headers=JANA, json={
+        "name": "Moderationsprobe", "book_id": BOOK, "edition_id": HARDCOVER,
+    })
+    assert created.status_code == 201
+    circle_id = created.json()["id"]
+    circle = f"/circles/{circle_id}"
+    for query in ("moderationsprobe", "baskerville"):
+        matches = api.get("/circles/discover", headers=BEN, params={"q": query}).json()
+        assert circle_id in {match["id"] for match in matches}
+    visibility = f"{circle}/visibility"
+    assert api.put(visibility, headers=BEN, json={"is_open": False}).status_code == 403
+    assert api.put(visibility, headers=JANA, json={"is_open": False}).json() == {"is_open": False}
+    assert api.get("/circles/discover", headers=BEN, params={"q": "Moderationsprobe"}).json() == []
+    options = api.get(f"{circle}/join-options", headers=BEN).json()
+    edition_ids = {edition["id"] for edition in options["editions"]}
+    assert len(edition_ids) == 2
+    assert HARDCOVER in edition_ids
+    assert OTHER_BOOK_EDITION not in edition_ids
+    assert api.post(f"{circle}/memberships", headers=BEN, json={"edition_id": OTHER_BOOK_EDITION}).status_code == 422
+    assert api.post(f"{circle}/memberships", headers=BEN, json={"edition_id": HARDCOVER}).status_code == 204
+    assert api.get(f"{circle}/join-options", headers=BEN).json()["already_member"] is True
+
+    created_thread = api.post(f"{circle}/threads", headers=BEN, json={"title": "Besprechung", "page": 40})
+    assert created_thread.status_code == 201
+    thread_id = created_thread.json()["id"]
+    thread = f"{circle}/threads/{thread_id}"
+    assert api.post(f"{thread}/posts", headers=BEN, json={"text": "Mein Beitrag"}).status_code == 201
+    assert api.put(f"{thread}/closure", headers=JANA).status_code == 404
+    assert api.put(f"{thread}/closure", headers=BEN).status_code == 204
+    detail = api.get(thread, headers=BEN).json()
+    assert detail["is_closed"] is True
+    assert len(detail["posts"]) == 1
+    assert api.post(f"{thread}/posts", headers=BEN, json={"text": "Zu spät"}).status_code == 409
+    assert api.delete(thread, headers=BEN).status_code == 403
+    assert api.delete(thread, headers=JANA).status_code == 204
+    assert api.get(thread, headers=BEN).status_code == 404
+    assert db.execute(text("SELECT count(*) FROM discussion.posts WHERE thread_id = :id"), {"id": thread_id}).scalar_one() == 0
+
+    assert api.delete(f"{circle}/memberships/{JANA['X-User-Id']}", headers=BEN).status_code == 403
+    assert api.delete(f"{circle}/memberships/{BEN['X-User-Id']}", headers=JANA).status_code == 204
+    assert api.get(circle, headers=BEN).status_code == 403
+
+
 def test_discussion_visibility_and_creation(postgres_client):
     api, db = postgres_client
     circle = "/circles/d0000000-0000-0000-0000-000000000001"

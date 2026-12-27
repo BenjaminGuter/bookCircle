@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { Alert, Button, Card, CardContent, Stack } from '@mui/material'
 import { coverSrc, deleteCover, uploadCover } from '../api/books'
 import ReadingProgress from './ReadingProgress'
 
@@ -36,12 +37,17 @@ export default function BookCard({ book, userId, isAdmin, onChanged }) {
   }
 
   return (
-    <article className="card">
-      {edition.cover_url ? (
-        <img className="cover" src={coverSrc(edition.id, version)} alt={`Cover von ${book.title}`} />
-      ) : (
-        <div className="cover placeholder">Kein Cover</div>
-      )}
+    <Card component="article" className="book-card" variant="outlined">
+      <div className="book-art">
+        {edition.cover_url ? (
+          <img className="cover" src={coverSrc(edition.id, version)} alt={`Cover von ${book.title}`} loading="lazy" />
+        ) : (
+          <div className="book-placeholder" aria-hidden="true">
+            <span>{book.title}</span>
+          </div>
+        )}
+      </div>
+      <CardContent className="book-content">
       <h3>{book.title}</h3>
       <p className="meta">{book.authors.join(', ') || 'Unbekannter Autor'}</p>
 
@@ -62,27 +68,28 @@ export default function BookCard({ book, userId, isAdmin, onChanged }) {
       )}
       {userId && (
         <div className="reading-panel">
-          <button type="button" aria-expanded={showProgress} onClick={() => setShowProgress(!showProgress)}>
+          <Button variant="outlined" fullWidth aria-expanded={showProgress} onClick={() => setShowProgress(!showProgress)}>
             Lesefortschritt
-          </button>
+          </Button>
           {showProgress && <ReadingProgress key={`${userId}:${edition.id}`} editionId={edition.id} />}
         </div>
       )}
 
       {isAdmin && (
-        <div className="admin">
+        <Stack direction="row" spacing={1} className="book-admin">
           <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={handleFile} />
-          <button disabled={busy} onClick={() => fileInput.current.click()}>
+          <Button size="small" disabled={busy} onClick={() => fileInput.current.click()}>
             {edition.cover_url ? 'Cover ändern' : 'Cover hinzufügen'}
-          </button>
+          </Button>
           {edition.cover_url && (
-            <button disabled={busy} className="danger" onClick={() => run(() => deleteCover(edition.id))}>
-              Löschen
-            </button>
+            <Button size="small" color="error" disabled={busy} onClick={() => run(() => deleteCover(edition.id))}>
+              Cover entfernen
+            </Button>
           )}
-        </div>
+        </Stack>
       )}
-      {error && <p className="error">{error}</p>}
-    </article>
+      {error && <Alert severity="error">{error}</Alert>}
+      </CardContent>
+    </Card>
   )
 }

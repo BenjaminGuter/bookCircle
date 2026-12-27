@@ -1,7 +1,8 @@
 import { useState } from 'react'
+import { Alert, Button, DialogContent, DialogTitle, Stack, TextField } from '@mui/material'
 import { login, register } from '../api/auth'
 
-export default function Login({ onLogin }) {
+export default function Login({ onLogin, onClose }) {
   const [registering, setRegistering] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -25,34 +26,31 @@ export default function Login({ onLogin }) {
   }
 
   return (
-    <section className="login-form">
-      <h2>{registering ? 'Registrieren' : 'Login'}</h2>
-      <form className="login-form-fields" onSubmit={submit}>
-        {registering && (
-          <label className="login-label">
-            Anzeigename
-            <input name="display_name" autoComplete="nickname" maxLength={100} required />
-          </label>
-        )}
-        <label className="login-label">
-          E-Mail-Adresse
-          <input name="email" type="email" autoComplete="username" maxLength={254} required />
-        </label>
-        <label className="login-label">
-          Passwort
-          <input name="password" type="password" maxLength={128} minLength={registering ? 12 : 1}
-            autoComplete={registering ? 'new-password' : 'current-password'} required />
-        </label>
-        {error && <p className="error" role="alert">{error}</p>}
-        <button className="login-submit" type="submit" disabled={busy}>
-          {busy ? 'Bitte warten …' : registering ? 'Registrieren' : 'Einloggen'}
-        </button>
-      </form>
-      <div className="login-mode">
-        <button type="button" disabled={busy} onClick={() => { setRegistering(!registering); setError('') }}>
-          {registering ? 'Zum Login' : 'Konto erstellen'}
-        </button>
-      </div>
-    </section>
+    <>
+      <DialogTitle id="account-dialog-title">{registering ? 'Konto erstellen' : 'Bei BookCircle anmelden'}</DialogTitle>
+      <DialogContent>
+        <Stack component="form" method="post" spacing={2} onSubmit={submit} sx={{ pt: 1 }}>
+          {registering && (
+            <TextField name="display_name" label="Anzeigename" autoComplete="nickname"
+              slotProps={{ htmlInput: { maxLength: 100 } }} required />
+          )}
+          <TextField name="email" label="E-Mail-Adresse" type="email" autoComplete="username"
+            autoFocus slotProps={{ htmlInput: { maxLength: 254 } }} required />
+          <TextField name="password" label="Passwort" type="password"
+            autoComplete={registering ? 'new-password' : 'current-password'}
+            slotProps={{ htmlInput: { maxLength: 128, minLength: registering ? 12 : 1 } }} required />
+          {error && <Alert severity="error">{error}</Alert>}
+          <Button variant="contained" type="submit" disabled={busy}>
+            {busy ? 'Bitte warten …' : registering ? 'Registrieren' : 'Einloggen'}
+          </Button>
+          <Stack direction="row" justifyContent="space-between">
+            <Button disabled={busy} onClick={() => { setRegistering(!registering); setError('') }}>
+              {registering ? 'Zum Login' : 'Konto erstellen'}
+            </Button>
+            <Button onClick={onClose}>Schließen</Button>
+          </Stack>
+        </Stack>
+      </DialogContent>
+    </>
   )
 }
