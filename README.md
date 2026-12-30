@@ -42,7 +42,7 @@ Die Datenbank läuft in Docker, Backend und Frontend laufen lokal mit Hot Reload
    npm install                            (beim ersten Mal und nach Änderungen an package.json)
    npm run dev
    ```
-   Dann http://localhost:5173 öffnen. Oben muss "Backend verbunden" stehen.
+   Dann http://localhost:5173 öffnen. Der Buchkatalog sollte geladen werden.
    Das Frontend ruft das Backend über den Proxy unter `/api` auf.
 6. Tests im Ordner `backend` mit aktivierter `.venv`:
    ```
