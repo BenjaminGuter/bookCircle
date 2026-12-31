@@ -274,6 +274,17 @@ POST_TEXT_PATTERN = re.compile(r"^(?!\s*$).{1,5000}$", re.DOTALL)
 
 Die vom LLM Vorgeschlagenen Regular Expressions erfüllen nach erstmaligem Testing die Anforderungen an die Validierungslogik. Insbesondere Komplizierte Regular Expressions wie die für das ISBN Pattern lassen sich schneller mit Unterstützung durch LLMs schreiben, als in Eigenarbeit.
 
+Der aktuelle Code verwendet für die Registrierung ein einfaches E-Mail-Muster mit
+`fullmatch`. Die [Integrationstests](../../backend/tests/test_circle_api_postgres.py)
+prüfen gültige und fehlerhafte Eingaben an der regulären API. Für Ausgaben erlaubt
+BookCircle ISBNs mit 10 oder 13 Ziffern. Die [Domain-Tests](../../backend/tests/test_catalog.py)
+prüfen beide Längen und lehnen unter anderem zu kurze Werte und Bindestriche ab.
+Eine Prüfzifferprüfung gehört derzeit nicht zu diesen Regeln.
+
+# 3. Implementierung der Domänenlogik und LLM-Pair-Programming
+
+Die folgende Rückschau stützt sich auf die dokumentierten LLM-Entwürfe und den eingecheckten Code. Der Entwurf ging zunächst von Kapiteln aus. Für BookCircle wurde die gelesene Seite einer konkreten Ausgabe als Eingabe gewählt. Das Aggregat `ReadingProgress` prüft den Seitenbereich und bietet mit `advance_to` und `correct_to` zwei Methoden mit unterschiedlichen Regeln. `ReadingProgressChanged` beschreibt eine Änderung und `BookFinished` den Übergang zur letzten Seite. Beide Events sind unveränderliche Python-Dataclasses. Der Use Case verbindet die Fachlogik mit einem Repository, damit die Tests das Aggregat ohne Datenbank prüfen können. Die LLM-Testvorschläge zu sinkenden Seitenzahlen und wiederholten Änderungen waren dabei konkret überprüfbar. Die Kapitelbeispiele mussten an das Seitenmodell angepasst werden. Die vorgeschlagenen E-Mail- und ISBN-Patterns bleiben hier Entwürfe. Der produktive E-Mail-Pfad wird in der Registrierungs-API geprüft, und die ISBN-Vorschläge sind keine implementierte Value-Object-Suite. Das Review stützt sich auf die echten [Fortschrittstests](../../backend/tests/test_reading.py), [Diskussionstests](../../backend/tests/test_discussion.py) und [API-Tests](../../backend/tests/test_circle_api_postgres.py).
+
 # 4\. Test Refaktorisierung
 
 ## 4.1 LLM Vorschläge
@@ -326,17 +337,19 @@ Im Rahmen der Refaktorisierung wurde der ungenutzte `TestClient`\-Import entfern
 ### **1\. Modularer Aufbau & Testbarkeit nach Bounded Contexts**
 
 - **Strikte Trennung nach Fachdomänen:** Jeder Bounded Context (_Identity_, _Catalog_, _Reading Circles_, _Discussion_, _Reading Progress_) ist in eigene Module und isolierte Testklassen gekapselt.  
-  test_domain_refactored.py
+  Siehe [Architekturtests](../../backend/tests/test_architecture.py).
 - **Lose Kopplung über IDs:** Da die Aggregate ausschließlich über Value Objects und IDs (`user_id`, `circle_id`) statt über direkte Objektreferenzen verbunden sind, lassen sich die fachlichen Invarianten jedes Kontexts völlig isoliert und ohne aufwendige Datenbank- oder Netzwerk-Mocks testen.  
-  test_domain_refactored.py
+  Siehe [Domain-Tests für den Lesefortschritt](../../backend/tests/test_reading.py).
 - **Saubere Test-Architektur:** Wiederkehrende Initialisierungen sind in `@pytest.fixture` (`sample_circle`) ausgelagert, während Eingabevalidierungen über `@pytest.mark.parametrize` gebündelt und übersichtlich gehalten werden.  
-  test_domain_refactored.py
+  Siehe [Lesekreis-Tests](../../backend/tests/test_circles.py).
 
 ### **2\. Ablauf der automatisierten CI-Pipeline (`CI.yml`)**
 
-1. **Auslöser (Trigger):** Die GitHub-Actions-Pipeline startet automatisch bei jedem `push` auf den `main`\-Branch sowie bei jedem `pull_request`.
+1. **Auslöser:** Die GitHub-Actions-Pipeline startet bei Branch-Pushes und Pull Requests.
 2. **Umgebung & Setup:** Auf einem `ubuntu-latest`\-Runner wechselt der Job in das `Backend-Verzeichnis,` richtet Python 3.14 (inklusive `pip`\-Cache) ein und installiert alle Pakete aus der `requirements.txt`.
 3. **Build-Check:** Vor den Tests verifiziert ein Smoke-Test (`python -c "from app.main import app"`), dass die FastAPI-Anwendung ohne Import- oder Syntaxfehler geladen werden kann.
-4. **Testausführung (`pytest`):** Anschließend führt `pytest -v` alle Tests automatisiert aus. Über `--ignore=tests/test_llm.py` und `--deselect ...` werden zwei bekannte Baustellen vorübergehend übersprungen, bis die Anpassungen an der Domänenstruktur abgeschlossen sind.
+4. **Datenbank und Tests:** Der Backend-Job startet PostgreSQL, spielt die Migrationen ein und führt `pytest -v --cov --cov-report=term-missing` aus. Die eingestellte Mindestabdeckung beträgt 80 Prozent. Der LLM-Entwurf liegt unter `docs/tdd/` und gehört nicht zur ausführbaren Suite unter `backend/tests/`. Der separate Frontend-Job prüft Lint und Produktionsbuild. Siehe [Workflow](../../.github/workflows/ci.yml).
 
-&nbsp;
+# 6. Kritische Reflexion zu TDD, DDD und LLMs
+
+Ein Test für den Übergang zur letzten Seite macht klar, wann ein Abschluss-Event entstehen darf. Ein zusätzlicher Test für die vorletzte Seite verhindert, dass Rundung dieselbe Regel unterläuft. TDD hilft hier, eine fachliche Grenze vor einer Änderung auszudrücken. Aus dem heutigen Repository lässt sich die Reihenfolge von Test und Implementierung für jeden einzelnen Fall nur teilweise rekonstruieren. DDD macht die Zuständigkeit sichtbar, weil das Fortschrittsaggregat die Seitenregeln prüft und die Diskussion nur die Information für den Spoilerschutz übernimmt. Die Herausforderung liegt in der Übersetzung zwischen Buchausgaben mit verschiedenen Seitenzahlen. LLM-Vorschläge liefern schnell Gegenbeispiele und alternative Formulierungen für Tests. Entwürfe können jedoch überholte Kapitelbegriffe, unzutreffende Importpfade oder fachlich falsche Erwartungen enthalten. Sinnvolle Unterstützung ist deshalb das Sammeln von Randfällen und das Durchsehen kleiner Refactorings. Entscheidungen über Rundung, Austrittsregeln und Event-Bedeutung müssen anhand der Fachregeln geprüft werden. Der Code lässt sich erklären, indem man vom Test über den Use Case bis zur geänderten Zustandsvariable geht. Ein grüner Testlauf belegt das geprüfte Verhalten, während fehlende Szenarien eine gesonderte Bewertung brauchen.

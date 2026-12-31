@@ -1,5 +1,11 @@
 # Übung 6 – Projektweiterentwicklung und Aspect-Oriented Programming
 
+Die Testergebnisse und der Browserablauf unten dokumentieren den damaligen
+Übungsstand. Heute funktioniert der Lesefortschritt mit regulärer Anmeldung oder
+bei aktiviertem Entwicklungsmodus mit einem Dev-Nutzer. Beim Abschluss setzt das
+Backend bestehende Regal-Einträge des Werks zusätzlich auf `read`.
+Die damalige UI-Prüfung verwendete den Dev-Zugang.
+
 ## Backend
 
 Mit `PUT /editions/{edition_id}/progress` kann ein Dev-Nutzer die zuletzt gelesene Seite einer Ausgabe speichern. Der Request enthält `page` und optional `correction`. Eine normale Aktualisierung kann den Fortschritt nur erhöhen. Mit `correction: true` lässt sich eine falsch eingetragene Seite auch nach unten korrigieren.

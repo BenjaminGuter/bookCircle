@@ -1,5 +1,9 @@
 # BookCircle – Domain-Driven Design und Event Storming
 
+Dieses Dokument hält den Entwurf aus Übung 3 fest. Diagramme und Python-Beispiele
+zeigen das damalige Modell. Die [README](../../README.md) beschreibt den aktuellen
+Anwendungsstand und seine Schnittstellen.
+
 **Modul:** Moderne Softwareentwicklung **Projekt:** BookCircle – Plattform für Lesekreise mit kapitelbezogenen Diskussionen und Spoiler-Schutz **Team:** Jana-Kristin Petersen, Benjamin Guter, Maximilian Mozr Martens **Datum:** 12.11.2026
 
 ---
@@ -268,7 +272,7 @@ backend/app/
 | Integrationstests | SQLAlchemy-Repositories                 | pytest mit Test-Datenbank            |
 | API-Tests         | HTTP-Endpunkte                          | FastAPI TestClient                   |
 
-Die CI-Pipeline führt `pytest` bei jedem Push aus.
+Die [CI-Pipeline](../../.github/workflows/ci.yml) führt `pytest` bei Branch-Pushes und Pull Requests aus.
 
 ### 6.4 Beispiel: Domain Model in Python
 

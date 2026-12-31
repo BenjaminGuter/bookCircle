@@ -248,6 +248,15 @@ def test_discussion_visibility_and_creation(postgres_client):
     assert api.post(f"{thread}/posts", headers=BEN, json={"text": "Kein Mitglied"}).status_code == 403
 
 
+@pytest.mark.parametrize("email", ["reader.example.test", "reader@example", "read er@example.test"])
+def test_registration_rejects_malformed_email(postgres_client, email):
+    api, _ = postgres_client
+    response = api.post("/auth/register", json={
+        "email": email, "display_name": "Testleser", "password": "Local test password 42",
+    })
+    assert response.status_code == 422
+
+
 def test_registration_session_role_and_logout(postgres_client, monkeypatch):
     api, db = postgres_client
     api.base_url = "https://testserver"

@@ -1,6 +1,7 @@
 # Kennzahlen für die Doku von Übung 5
 
 Gemessen am 18.11.2026. „Vorher“ = Repo-Stand `637a8ac`, „Nachher“ = mit allen Änderungen durch Übung 5.
+Die Tabellen sind historische Messwerte. Die Anwendung nutzt inzwischen PostgreSQL mit automatisierten Integrationstests und eine reguläre Anmeldung. Die früheren In-Memory-Repositories bleiben als Testdoubles erhalten.
 Python-Werkzeuge statt der Java-Werkzeuge aus dem Skript: `radon` (McCabe, Halstead, Rohmetriken), `lizard` (Parameter, Länge), `ruff` (Regelverletzungen, wie Checkstyle/PMD), `pytest-cov` (wie JaCoCo), eigener Architekturtest (wie JDepend).
 
 ## Aufgabe 1: Einfache Metriken (MET 5.4, 5.5)
@@ -77,3 +78,17 @@ Keine Zyklen. Instabile Pakete hängen nur vom stabilsten Paket ab (Stable Depen
 | 26 zu lange Zeilen, 5 Formatierungsbefunde | Gering | `ruff format` / `ruff --fix` |
 
 **Behoben:** Rundungsfehler im Spoiler-Schutz, doppelte Spoiler-Regel, Magic Number 1000, dreifach duplizierter `try/except`-Block, abgewählte und ausgelassene Tests in der CI.
+
+## Aufgabe 4 – Frontend und Prüfung
+
+Der frühe React-Prototyp ist in `f99418b` und `d087538` nachvollziehbar. Der heutige Nachweis für die Weiterentwicklung sind der [Katalog](../../frontend/src/pages/CatalogPage.jsx), die [Buchkarte](../../frontend/src/components/BookCard.jsx) mit Ausgabeauswahl und Lesefortschritt sowie die [Katalogpflege](../../frontend/src/components/CatalogEditor.jsx). Die Oberfläche spricht die FastAPI-Endpunkte über den Vite-Proxy an. Fehler und Ladezustände haben eine gemeinsame Darstellung. Bei der späteren UI-Arbeit wurde das LLM zur Aufteilung der Prototypen in Seiten und Komponenten sowie für den Beitrittsdialog eingesetzt.
+
+Als manuelle Prüfungen sind der [Lesefortschrittsablauf mit PostgreSQL](../aop/uebung-6.md#browser-test-mit-postgresql) und der Beitrittsdialog belegt. Mit einem Testkonto ohne Mitgliedschaft führten die Suche nach „Baskerville“ und die Eingabe der Kreis-ID jeweils zur Ausgabeauswahl mit Taschenbuch und Hardcover. Die Dialoge wurden vor dem Beitritt geschlossen. Der Workflow ergänzt diese Prüfungen um Frontend-Lint und den Produktionsbuild.
+
+## Aufgabe 5 – Reflexion zu Metriken und LLM
+
+Die Messung zeigte, dass eine niedrige durchschnittliche McCabe-Komplexität fachliche Risiken nur begrenzt abbildet. Der wichtigste Fund lag in der Umrechnung des Lesefortschritts. Die vorherige Rundung konnte kurz vor dem Ende eines Buchs bereits den maximalen Fortschritt liefern. Ein gezielter Grenzfall war dafür aussagekräftiger als eine kleine Änderung am Durchschnittswert. Der historische Anstieg der Zweigabdeckung von 23 auf 84 Prozent zeigt, dass die Tests mehr Entscheidungspfade durchlaufen. Welche Erwartungen fachlich stimmen, muss weiterhin am Verhalten erklärt werden.
+
+Die Werkzeugbefunde waren unterschiedlich wertvoll. Eine längere Zeile kann die Lesbarkeit beeinträchtigen, hat aber eine andere Auswirkung als eine fehlende Autorisierungsprüfung. Bei `Depends()` hilft die Kenntnis von FastAPI bei der Einstufung des Lint-Befunds. Die Kopplungsmessung und der Architekturtest liefern Hinweise darauf, welche fachlichen Teile unabhängig getestet werden können. Für SQL-Abfragen liefert ein Test gegen PostgreSQL zusätzliche Evidenz. Deshalb ist die damalige Liste technischer Schulden als Ausgangspunkt für spätere Überprüfungen geeignet.
+
+Das LLM half beim Sammeln von Randfällen und beim Vergleich kleiner Umstrukturierungen. Ein Vorschlag lässt sich am besten bewerten, wenn sein erwarteter Nutzen und eine konkrete Prüfung benannt werden können. Für das Frontend half dieselbe Vorgehensweise bei der Trennung von Formularen, Seiten und wiederverwendbaren Ladezuständen. Beim Lesekreis-Beitritt war die entscheidende Prüfung, dass beide Einstiege dieselben zum Buch gehörenden Ausgaben anbieten. Der Browserablauf prüft diese Benutzerführung, während API-Tests die Datenregeln abdecken. Zusammen machen die Messungen und Tests sichtbar, wo eine Änderung überprüfbar verbessert wurde und wo noch eine fachliche Entscheidung nötig ist.

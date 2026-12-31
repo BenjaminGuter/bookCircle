@@ -72,7 +72,7 @@ Das reduziert die Verschachtelung im Router. Felder, Reihenfolge und die Regel f
 | Transformation / Mapping | Mitglieds-IDs werden auf Prozentwerte und Ausgaben auf API-Antwortobjekte abgebildet. | Unterschiedliche Seitenzahlen, fehlende Lesestände, Reihenfolge, doppelte Snapshots und Ausgaben mit und ohne Cover. |
 | Filterung nach mehreren Kriterien | Die Person muss Mitglied des Lesekreises sein und ihr aktueller Stand muss unter dem Soll liegen. Fehlender Fortschritt zählt als 0 %. | Exakter Sollwert, knapp verfehltes Soll, fehlender Lesestand, Nichtmitglieder und ein Soll von 0 %. |
 
-Der Backend-Testlauf mit `python -m pytest --cov -q` ergab **156 bestandene Tests und 88,63 % Gesamt-Coverage** bei aktivierter Zweigabdeckung. [Lesekreis-Tests](../../backend/tests/test_circles.py) · [Katalog-API-Tests](../../backend/tests/test_api.py)
+Zum damaligen Übungsstand ergab der Backend-Testlauf mit `python -m pytest --cov -q` **156 bestandene Tests und 88,63 % Gesamt-Coverage** bei aktivierter Zweigabdeckung. [Lesekreis-Tests](../../backend/tests/test_circles.py) · [Katalog-API-Tests](../../backend/tests/test_api.py)
 
 ## 4 – Reflexion
 

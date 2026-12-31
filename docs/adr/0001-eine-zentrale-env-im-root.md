@@ -38,8 +38,9 @@ Die Root-`.gitignore` enthält dafür:
 - Positiv: ein zentraler Ort, einfaches Onboarding über `.env.example`.
 - Negativ: Wird die Datei pauschal per `env_file:` an alle Container
   durchgereicht, haben alle Zugriff auf alle Werte. Das ist zu vermeiden.
-- Lokale Entwicklung des Backends ohne Docker erwartet ggf. eine `.env`
-  im Backend-Ordner. Das ist bei Bedarf zu lösen (siehe Alternativen).
+- Bei lokaler Entwicklung lädt das Backend die [`.env` aus dem Projektstamm](../../backend/app/shared/database.py).
+  Bereits gesetzte Prozessvariablen haben Vorrang. Vite liest den optionalen
+  Proxy-Zielwert aus der Prozessumgebung und verwendet standardmäßig Port 8000.
 
 ## Verworfene Alternative
 

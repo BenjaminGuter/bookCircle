@@ -2,11 +2,23 @@
 
 Plattform für Lesekreise mit kapitelbezogenen Diskussionen und Spoiler-Schutz.
 
+Die Übungsnachweise liegen im Repository. Die Übungsdokumente enthalten auch
+Messungen und Entwürfe aus dem jeweiligen Bearbeitungsstand.
+
+| Blatt | Nachweis |
+| --- | --- |
+| 2 | [CI, Tests und Deployment-Konzept](#cicd-in-bookcircle) |
+| 3 | [DDD, Diagramme und Event Storming](docs/ddd/BookCircle_DDD_Abgabe.md) |
+| 4 | [TDD, Domänenimplementierung und LLM-Reflexion](docs/tdd/Übung%204.md) |
+| 5 | [Metriken, Technical Debt und Frontend](docs/metrics/metrics.md) |
+| 6 | [Geschäftsprozess Lesefortschritt und AOP](docs/aop/uebung-6.md) |
+| 7 | [Funktionale Programmierung und Collection Processing](docs/fpr/uebung-7.md) |
+
 ## Entwickeln
 
 Die Datenbank läuft in Docker, Backend und Frontend laufen lokal mit Hot Reload.
 
-**Voraussetzungen:** Docker Desktop (läuft), Git, Python 3.14, Node.js 22 oder neuer.
+**Voraussetzungen:** Docker Desktop (läuft), Git, Python 3.14 und eine aktuelle Node.js-22-LTS-Version (mindestens 22.13).
 
 1. Repo holen:
    ```
@@ -128,10 +140,12 @@ Verwende eine angemeldete Sitzung oder im aktivierten Entwicklungsmodus den Head
 | `PUT /circles/{circle_id}/threads/{thread_id}/closure` | Eigene Diskussion für neue Beiträge schließen |
 | `DELETE /circles/{circle_id}/threads/{thread_id}` | Diskussion mit Beiträgen als Kreisleitung löschen |
 
-Der Zugriff setzt eine Mitgliedschaft und für jeden Thread den nötigen Lesestand voraus.
-Die Abfrage vergleicht Seitenanteile ohne Rundung. Gesperrte Threads fehlen in der Liste
-und liefern bei einem direkten Lese- oder Schreibzugriff `404`.
-Geschlossene Diskussionen bleiben entsprechend dem Lesestand lesbar.
+Die Liste sowie das Lesen und Beantworten einzelner Threads setzen eine Mitgliedschaft
+und den nötigen Lesestand voraus. Die Abfrage vergleicht Seitenanteile ohne Rundung.
+Threads hinter der Spoilergrenze fehlen in der Liste und liefern beim Lesen oder Antworten
+`404`. Geschlossene Threads bleiben entsprechend dem Lesestand lesbar und liefern beim
+Antworten `409`. Die Kreisleitung kann per API auch Threads hinter der eigenen Spoilergrenze
+löschen, sofern die Thread-ID bekannt ist. In der Oberfläche erscheint die Löschoption bei sichtbaren Threads.
 Bei älteren Threads ohne gespeicherte Autor-ID erscheint „Unbekannt“.
 
 ## Katalogpflege und persönliche Regale
@@ -146,6 +160,14 @@ Kreise bleiben per Kreis-ID beitretbar. Im zweiten Schritt stehen die Ausgaben
 des Kreis-Buchs zur Auswahl. Die Kreisleitung kann die Sichtbarkeit ändern und
 Mitglieder entfernen. Entfernte Mitglieder können mit der Kreis-ID erneut beitreten.
 Die drei Seiten sind direkt unter `/buecher`, `/regale` und `/lesekreise` erreichbar.
+
+| Anfrage | Funktion |
+| --- | --- |
+| `GET /circles/discover?q=baskerville` | Offene Kreise nach Buch- oder Kreisname suchen |
+| `GET /circles/{circle_id}/join-options` | Buch und auswählbare Ausgaben zum Kreis laden |
+| `POST /circles/{circle_id}/memberships` | Mit einer passenden `edition_id` beitreten |
+| `PUT /circles/{circle_id}/visibility` | Als Kreisleitung `is_open` setzen |
+| `DELETE /circles/{circle_id}/memberships/{member_id}` | Als Kreisleitung ein anderes Mitglied entfernen |
 
 Für einen kurzen Test zunächst als Ben anmelden, ein Buch in ein Regal legen
 und einen Lesekreis zu „Der Hund von Baskerville“ gründen. Als Ben lässt sich
@@ -232,6 +254,7 @@ Abfragen brauchen also immer das Schema.
 | Backend: Verbindungsfehler zur DB                   | Passwort in `DATABASE_URL` der `.env` prüfen, Host muss `localhost` sein; `docker compose ps` prüfen                    |
 | `relation "books" does not exist`                   | Tabellen immer mit Schema schreiben: `catalog.books`                                                                    |
 | Backend startet nicht nach `git pull`               | `pip install -r requirements.txt` bzw. `npm install`                                                                    |
+| Lesekreise liefern HTTP 500 nach einem Update des Schemas | Bei laufender Datenbank in `backend` den Befehl `python -m app.shared.migrate` ausführen und die Seite neu laden |
 
 ---
 
@@ -506,9 +529,10 @@ Wir nutzen **GitHub Actions** als CI-Plattform.
 
 Datei: `.github/workflows/ci.yml`
 
-- **Trigger:** Push auf `main` und jeder Pull Request.
+- **Trigger:** Push auf jeden Branch und Pull Requests. Ein Push mit offenem Pull Request kann beide Läufe auslösen.
 - **Job `backend`:** Python 3.14 einrichten, Abhängigkeiten installieren, Build-Check (App importierbar), Tests mit `pytest` und Coverage ausführen. Der Check schlägt fehl, wenn ein Test rot ist oder die Coverage unter 80 % liegt.
 - Die Python-Version in der Pipeline entspricht der lokal genutzten, damit CI und Entwicklung dasselbe testen.
+- **Job `frontend`:** Node.js 22 einrichten, Abhängigkeiten aus dem Lockfile installieren, Lint ausführen und das Vite-Produktionsbundle bauen.
 
 ## Tests (`backend/tests/`)
 
@@ -534,7 +558,9 @@ Die Coverage wird mit `pytest-cov` gemessen (Einstellungen in `backend/.coverage
 
 ## Branching und Pull Requests
 
-`main` ist geschützt: Änderungen kommen nur per Pull Request, und ein PR kann erst gemergt werden, wenn der Check `backend` erfolgreich war. Damit wird jede Änderung vor dem Merge automatisch validiert.
+Änderungen werden per Pull Request nach `main` übernommen. Vor dem Merge sollen
+die Checks `backend` und `frontend` erfolgreich sein. Ob GitHub das technisch
+erzwingt, hängt von den Branch-Regeln des Repositories ab.
 
 ## Deployment-Überlegungen (nicht umgesetzt)
 
